@@ -44,7 +44,7 @@ import {
 } from "./engine";
 import { useVoice } from "./useVoice";
 import { useLiveAvatar } from "./useLiveAvatar";
-import { streamTutorReply } from "./tutorApi";
+import type { LocalTutor } from "./localTutor";
 interface Message {
   role: "tutor" | "learner";
   text: string;
@@ -53,6 +53,25 @@ const intro =
   "Let’s compare two fractions. Both wholes are the same size. Which fraction is larger: two thirds or three quarters?";
 const sampleLine =
   "Oh, I see why that looks tricky. One half is the same as two fourths.";
+function fractionFacts(text: string) {
+  const matches = [...text.matchAll(/(\d{1,3})\s*\/\s*(\d{1,3})/g)].slice(0, 2);
+  if (matches.length !== 2) return null;
+  const [a, b, c, d] = matches.flatMap((match) => [Number(match[1]), Number(match[2])]);
+  if (![a, b, c, d].every(Number.isInteger) || b < 1 || d < 1 || a > b || c > d)
+    return null;
+  const gcd = (x: number, y: number): number => (y ? gcd(y, x % y) : x);
+  const denominator = (b * d) / gcd(b, d);
+  const leftNumerator = a * (denominator / b);
+  const rightNumerator = c * (denominator / d);
+  const result = leftNumerator === rightNumerator
+    ? "They are equal."
+    : `${leftNumerator > rightNumerator ? `${a}/${b}` : `${c}/${d}`} is larger.`;
+  return {
+    denominatorsDiffer: b !== d,
+    guidance: `Verified comparison for the learner's exact pair: ${a}/${b} = ${leftNumerator}/${denominator} and ${c}/${d} = ${rightNumerator}/${denominator}. ${result} Use this as ground truth and do not contradict it.`,
+    correction: `Let’s compare equal-sized pieces: ${a}/${b} is ${leftNumerator}/${denominator}, and ${c}/${d} is ${rightNumerator}/${denominator}. ${result}`,
+  };
+}
 function Diagram({
   value,
   mode,
@@ -138,7 +157,10 @@ export function App() {
   const [settings, setSettings] = useState(false);
   const [storageError, setStorageError] = useState("");
   const [aiGenerating, setAiGenerating] = useState(false);
-  const [aiConfigured, setAiConfigured] = useState(false);
+  const localTutor = useRef<LocalTutor | null>(null);
+  const [modelStatus, setModelStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [modelProgress, setModelProgress] = useState("");
+  const [modelError, setModelError] = useState("");
   const aiRequest = useRef<AbortController | null>(null);
   const liveWasSpeaking = useRef(false);
   const [reduced, setReduced] = useState(
@@ -170,14 +192,6 @@ export function App() {
       voice.resumeConversation();
     }
   }, [live.speaking]);
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch("/api/health", { signal: controller.signal })
-      .then((response) => response.json())
-      .then((data: { configured?: boolean }) => setAiConfigured(Boolean(data.configured)))
-      .catch(() => setAiConfigured(false));
-    return () => controller.abort();
-  }, []);
   useEffect(() => {
     if (pending.current) return;
     try {
@@ -241,7 +255,31 @@ export function App() {
     else voice.stop();
     void live.stop();
   }
+  async function prepareLocalAI() {
+    if (modelStatus === "loading" || modelStatus === "ready") return;
+    setModelStatus("loading");
+    setModelError("");
+    setModelProgress("Checking local inference support…");
+    try {
+      if (!localTutor.current) {
+        const { LocalTutor } = await import("./localTutor");
+        localTutor.current = new LocalTutor();
+      }
+      await localTutor.current.load(setModelProgress);
+      setModelStatus("ready");
+      voice.setNotice("On-device tutor is ready. Your prompts stay on this device.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not load the local AI model.";
+      setModelError(message);
+      setModelStatus("error");
+      voice.setNotice(message);
+    }
+  }
   async function generateTutorReply(text: string) {
+    if (!localTutor.current?.ready) {
+      voice.setNotice("Load the on-device AI model before asking open-ended questions.");
+      return;
+    }
     const controller = new AbortController();
     aiRequest.current?.abort();
     aiRequest.current = controller;
@@ -249,19 +287,24 @@ export function App() {
     voice.setNotice("");
     let reply = "";
     let speechBuffer = "";
+    const exactFractions = fractionFacts(text);
     const browserSpeech = live.status !== "connected";
-    const canSpeakAsItStreams = browserSpeech && voice.beginSayStream();
+    const canSpeakAsItStreams =
+      browserSpeech && !exactFractions && voice.beginSayStream();
     setMessages((m) => [...m, { role: "tutor", text: "" }]);
     const history = [
+      {
+        role: "system" as const,
+        content: `You are Asha, a warm, curious math tutor. Keep each spoken answer natural and short, usually one or two sentences and under 40 words. Answer the learner's actual question first, even if they ask about fractions outside the current lesson. For fraction comparisons, use a common denominator or cross multiplication; never say the denominators are equal unless they really are. Example: 1/2 = 3/6 and 2/3 = 4/6, so 2/3 is larger. ${exactFractions?.guidance ?? ""} Current lesson: compare ${p.left[0]}/${p.left[1]} with ${p.right[0]}/${p.right[1]} (${p.skill}); the learner has used ${lesson.hints[lesson.index]} hints; solved=${solved}. The app's exact lesson engine grades answers and records progress. Never claim that you graded, saved, or advanced anything. No markdown, lists, stage directions, or claims about seeing the learner.`,
+      },
       ...messages.slice(-10).map((message) => ({
         role: message.role === "tutor" ? ("assistant" as const) : ("user" as const),
         content: message.text,
       })),
       { role: "user" as const, content: text },
     ];
-    const context = `Lesson: comparing fractions. Current question: ${p.left[0]}/${p.left[1]} versus ${p.right[0]}/${p.right[1]}. Current question skill: ${p.skill}. Student has ${lesson.hints[lesson.index]} hints on this question. Solved: ${solved}.`;
     try {
-      for await (const delta of streamTutorReply(history, context, controller.signal)) {
+      for await (const delta of localTutor.current.reply(history, controller.signal)) {
         reply += delta;
         speechBuffer += delta;
         if (canSpeakAsItStreams) {
@@ -286,6 +329,24 @@ export function App() {
         });
       }
       if (!reply.trim()) throw new Error("Asha did not produce a reply. Please try again.");
+      if (
+        exactFractions?.denominatorsDiffer &&
+        /\b(?:same|equal) denominators?\b|\bdenominators? (?:are|were|is) the same\b/i.test(reply)
+      ) {
+        reply = exactFractions.correction;
+        setMessages((current) => {
+          const updated = [...current];
+          let index = -1;
+          for (let i = updated.length - 1; i >= 0; i--) {
+            if (updated[i].role === "tutor") {
+              index = i;
+              break;
+            }
+          }
+          if (index >= 0) updated[index] = { role: "tutor", text: reply };
+          return updated;
+        });
+      }
       if (live.status === "connected") void live.say(reply.trim());
       else if (canSpeakAsItStreams) {
         if (speechBuffer.trim()) voice.queueSpeech(speechBuffer.trim());
@@ -408,6 +469,10 @@ export function App() {
     ]);
   }
   function mic() {
+    if (modelStatus !== "ready") {
+      voice.setNotice("Load the on-device AI model first. The first download is about 500 MB and is cached in this browser.");
+      return;
+    }
     if (!voice.available) {
       voice.setNotice(
         "Speech recognition is unavailable in this browser. Type your answer instead.",
@@ -925,26 +990,47 @@ export function App() {
               </div>
               <div className="prototype-note">
                 <FlaskConical size={15} />
+                <div className="prototype-note-copy">
                 <p>
                   Local lesson engine ·{" "}
                   {live.status === "connected"
                     ? "live avatar video"
                     : samplePlaying
                       ? "fixed audio video sample"
-                      : aiGenerating
-                        ? "AI tutor thinking"
-                        : aiConfigured
-                          ? "AI tutor ready"
-                          : "AI setup needed"}
+                      : modelStatus === "loading"
+                        ? "Loading local tutor model"
+                        : aiGenerating
+                          ? "On-device AI thinking"
+                          : modelStatus === "ready"
+                            ? "On-device AI ready"
+                            : "Local GPU AI"}
                   <br />
                   {live.status === "connected"
-                    ? "Speech and face stream together; open-ended AI is planned."
+                    ? "Live face stream enabled; local GPU handles tutor replies."
                     : samplePlaying
                       ? "This clip was rendered offline; it does not respond to the lesson."
-                    : aiConfigured
-                      ? "Ask anything about this problem; Asha listens, thinks, speaks, then listens again."
-                      : "Add a server-side OpenAI API key to turn on live AI replies."}
+                    : modelStatus === "loading"
+                      ? modelProgress
+                      : modelStatus === "error"
+                        ? modelError
+                        : modelStatus === "ready"
+                          ? "Asha runs locally with WebGPU acceleration when available; prompts stay in this browser."
+                          : "Load the small on-device model once. Replies run locally with no AI server or API key."}
                 </p>
+                {modelStatus !== "ready" && (
+                  <button
+                    className="model-load-button"
+                    onClick={() => void prepareLocalAI()}
+                    disabled={modelStatus === "loading"}
+                  >
+                    {modelStatus === "loading"
+                      ? "Preparing local AI…"
+                      : modelStatus === "error"
+                        ? "Retry local model"
+                        : "Load local AI · about 500 MB"}
+                  </button>
+                )}
+                  </div>
               </div>
             </aside>
           </div>
@@ -990,7 +1076,7 @@ export function App() {
                       : "Use microphone"
                 }
                 onClick={mic}
-                disabled={lesson.ended || aiGenerating || tutorSpeaking}
+                disabled={lesson.ended || aiGenerating || tutorSpeaking || modelStatus !== "ready"}
               >
                 {voice.listening ? <MicOff size={20} /> : <Mic size={20} />}
               </button>
@@ -1103,10 +1189,10 @@ export function App() {
               />
             </label>
             <p>
-              The lesson engine checks answers locally. Open-ended replies use
-              the configured AI model. Browser speech availability varies; a
-              connected avatar service can stream generated speech and facial
-              video over WebRTC.
+              The lesson engine checks answers locally. Open-ended replies run
+              in this browser on your GPU. Browser speech recognition may send
+              audio to its speech provider; no raw audio or conversation text
+              is sent to a separate tutor AI server.
             </p>
             <button
               className="secondary-button"
@@ -1132,9 +1218,9 @@ export function App() {
             <h2 id="mic-title">Talk it through.</h2>
             <p>
               Your browser may send microphone audio to its speech-recognition
-              provider. The resulting transcript is sent to the configured AI
-              service for open-ended replies. This app does not record or store
-              microphone audio. You can always type instead. Each turn pauses
+              provider. The transcript is processed by the on-device tutor
+              model on your GPU. This app does not record or store microphone
+              audio. You can always type instead. Each turn pauses
               listening while Asha replies, then starts again. You can stop at
               any time.
             </p>

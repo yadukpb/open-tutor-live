@@ -1025,6 +1025,25 @@ h1 {
   font-size: 9px;
   line-height: 1.8;
 }
+.prototype-note-copy {
+  min-width: 0;
+  flex: 1;
+}
+.model-load-button {
+  margin-top: 8px;
+  border: 1px solid #cfddd3;
+  border-radius: 7px;
+  background: #f8fbf8;
+  color: #315d4d;
+  padding: 7px 9px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.model-load-button:disabled {
+  cursor: progress;
+  opacity: 0.68;
+}
 .composer-panel {
   background: white;
   border: 1px solid var(--line);

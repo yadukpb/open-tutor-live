@@ -1,4 +1,4 @@
-# Local hardware audit — 8 December 2026
+# Local hardware audit — 9 December 2026
 
 Read-only checks on `/home/yadu` and the host device namespace. The sandbox initially hid `/dev/dri`; the host has an AMD render node.
 
@@ -10,6 +10,12 @@ Read-only checks on `/home/yadu` and the host device namespace. The sandbox init
 | RAM | 14 GiB total, about 3 GiB available during inspection; 2 GiB swap fully used | Large model pipelines are memory-constrained under current load. |
 | Disk | 225 GiB filesystem, about 29 GiB free | The upstream Ditto service describes an ~18 GiB container plus ~4.5 GiB models, before caches; it would be tight even on a compatible GPU. |
 | AI runtime | No `torch`, `onnxruntime`, `openvino`, `rocminfo`, `hipcc`, or CUDA runtime found in the inspected Python/paths | There is no installed local avatar inference stack to run immediately. |
+
+## Local LLM GPU spike
+
+The no-AI-server path now uses Wllama/llama.cpp in a browser worker with Qwen3 0.6B Q4_K_M GGUF (about 484 MB). Its runtime can offload layers to WebGPU and also has a WebAssembly CPU path. This is a small conversational model, not a speech or avatar renderer.
+
+The installed Chrome is 131; Brave is 158. Brave’s headless browser created a WebGPU device for the Radeon when launched with `--enable-features=Vulkan --enable-unsafe-webgpu --ignore-gpu-blocklist`; the dev server’s COOP/COEP headers enabled cross-origin isolation. The WebLLM attempt initialized but stalled before its first token, so the app switched to Wllama/llama.cpp. The Qwen3 0.6B GGUF model loaded with all 29 layers offloaded to WebGPU and produced a streamed tutor reply in under five seconds. The browser reports SpeechRecognition and speechSynthesis APIs, but the headless profile has no speech voices; real microphone and audible speech still need an interactive session. [Chrome WebGPU troubleshooting](https://developer.chrome.com/docs/web-platform/webgpu/troubleshooting-tips), [Wllama](https://github.com/ngxson/wllama).
 
 ## Fit to the requested Nora-like face
 

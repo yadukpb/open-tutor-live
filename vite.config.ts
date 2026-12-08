@@ -2,8 +2,15 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   server: {
-    proxy: {
-      "/api": "http://127.0.0.1:4400",
+    headers: {
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Embedder-Policy": "require-corp",
+    },
+  },
+  preview: {
+    headers: {
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Embedder-Policy": "require-corp",
     },
   },
 });

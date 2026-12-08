@@ -3,6 +3,7 @@
 The application code is MIT licensed. Dependencies retain their own licenses; inspect their package LICENSE files and the lockfile before redistributing a packaged build.
 
 - React / React DOM: UI runtime.
+- `@wllama/wllama`: browser-local llama.cpp runtime with WebGPU and WebAssembly backends. Qwen3 0.6B Q4_K_M weights are downloaded from `second-state/Qwen3-0.6B-GGUF` on first use; model terms are separate from the application license.
 - Lucide React: interface icons.
 - Vite / TypeScript / tsx / Playwright / Prettier: development and verification tools.
 - Google Fonts: optional DM Sans and Manrope font stylesheet requests. System fallbacks are provided; self-host appropriately licensed font files for an offline build.
