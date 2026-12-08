@@ -1,6 +1,6 @@
 # Live human video integration
 
-The browser now has a WebRTC client for [avatar-service](https://github.com/stone-shi-org/avatar-service), an external open-source Ditto/TensorRT renderer. It receives face and speech as one synchronized stream, sends lesson text to the renderer's TTS, requests listening gestures, and calls `/stop` when the learner interrupts. The generated portrait source is [assets/avatars/asha.png](../assets/avatars/asha.png).
+The browser now has a WebRTC client for [avatar-service](https://github.com/stone-shi-org/avatar-service), an external open-source Ditto/TensorRT renderer. It receives face and speech as one synchronized stream, sends lesson text to the renderer's TTS, requests listening gestures, and calls `/stop` when the learner interrupts. The generated portrait source is [assets/avatars/asha.png](../assets/avatars/asha.png). See the [local hardware audit](LOCAL-HARDWARE-AUDIT.md): this laptop cannot host that renderer.
 
 ## Run with an NVIDIA GPU server
 
