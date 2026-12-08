@@ -44,6 +44,7 @@ import {
 } from "./engine";
 import { useVoice } from "./useVoice";
 import { useLiveAvatar } from "./useLiveAvatar";
+import { streamTutorReply } from "./tutorApi";
 interface Message {
   role: "tutor" | "learner";
   text: string;
@@ -136,6 +137,10 @@ export function App() {
   const sampleVideo = useRef<HTMLVideoElement | null>(null);
   const [settings, setSettings] = useState(false);
   const [storageError, setStorageError] = useState("");
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiConfigured, setAiConfigured] = useState(false);
+  const aiRequest = useRef<AbortController | null>(null);
+  const liveWasSpeaking = useRef(false);
   const [reduced, setReduced] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -157,6 +162,22 @@ export function App() {
   useEffect(() => {
     if (live.status === "connected") live.setListening(voice.listening);
   }, [live.status, live.setListening, voice.listening]);
+  useEffect(() => {
+    if (live.speaking) {
+      liveWasSpeaking.current = true;
+    } else if (liveWasSpeaking.current) {
+      liveWasSpeaking.current = false;
+      voice.resumeConversation();
+    }
+  }, [live.speaking]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/health", { signal: controller.signal })
+      .then((response) => response.json())
+      .then((data: { configured?: boolean }) => setAiConfigured(Boolean(data.configured)))
+      .catch(() => setAiConfigured(false));
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     if (pending.current) return;
     try {
@@ -212,9 +233,76 @@ export function App() {
     }
   }
   function stopOutput() {
+    aiRequest.current?.abort();
+    aiRequest.current = null;
+    setAiGenerating(false);
+    setMessages((current) => current.filter((item) => item.text.trim()));
     if (live.status === "connected") voice.stopSpeech();
     else voice.stop();
     void live.stop();
+  }
+  async function generateTutorReply(text: string) {
+    const controller = new AbortController();
+    aiRequest.current?.abort();
+    aiRequest.current = controller;
+    setAiGenerating(true);
+    voice.setNotice("");
+    let reply = "";
+    let speechBuffer = "";
+    const browserSpeech = live.status !== "connected";
+    const canSpeakAsItStreams = browserSpeech && voice.beginSayStream();
+    setMessages((m) => [...m, { role: "tutor", text: "" }]);
+    const history = [
+      ...messages.slice(-10).map((message) => ({
+        role: message.role === "tutor" ? ("assistant" as const) : ("user" as const),
+        content: message.text,
+      })),
+      { role: "user" as const, content: text },
+    ];
+    const context = `Lesson: comparing fractions. Current question: ${p.left[0]}/${p.left[1]} versus ${p.right[0]}/${p.right[1]}. Current question skill: ${p.skill}. Student has ${lesson.hints[lesson.index]} hints on this question. Solved: ${solved}.`;
+    try {
+      for await (const delta of streamTutorReply(history, context, controller.signal)) {
+        reply += delta;
+        speechBuffer += delta;
+        if (canSpeakAsItStreams) {
+          while (true) {
+            const sentence = speechBuffer.match(/^[\s\S]*?[.!?](?:\s+|$)/);
+            if (!sentence) break;
+            voice.queueSpeech(sentence[0].trim());
+            speechBuffer = speechBuffer.slice(sentence[0].length);
+          }
+        }
+        setMessages((current) => {
+          const updated = [...current];
+          let index = -1;
+          for (let i = updated.length - 1; i >= 0; i--) {
+            if (updated[i].role === "tutor") {
+              index = i;
+              break;
+            }
+          }
+          if (index >= 0) updated[index] = { role: "tutor", text: reply };
+          return updated;
+        });
+      }
+      if (!reply.trim()) throw new Error("Asha did not produce a reply. Please try again.");
+      if (live.status === "connected") void live.say(reply.trim());
+      else if (canSpeakAsItStreams) {
+        if (speechBuffer.trim()) voice.queueSpeech(speechBuffer.trim());
+        voice.finishSayStream();
+      } else voice.say(reply.trim());
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (canSpeakAsItStreams) voice.finishSayStream();
+      const message = error instanceof Error ? error.message : "Could not reach the tutor AI service.";
+      setMessages((current) => current.filter((item) => item.text));
+      voice.setNotice(message);
+    } finally {
+      if (aiRequest.current === controller) {
+        aiRequest.current = null;
+        setAiGenerating(false);
+      }
+    }
   }
   function answer(value: Answer) {
     if (lesson.ended || solved) return;
@@ -236,6 +324,7 @@ export function App() {
   }
   function giveHint() {
     if (lesson.ended) return;
+    stopOutput();
     if (solved) {
       respond(p.explanation);
       return;
@@ -275,9 +364,7 @@ export function App() {
       respond(latest);
       return;
     }
-    respond(
-      "This first prototype understands left, right, equal, hint, repeat, or show circles. Try one of those, or use the buttons on the board. Open-ended AI conversation is coming next.",
-    );
+    void generateTutorReply(text);
   }
   function advance() {
     stopOutput();
@@ -331,10 +418,14 @@ export function App() {
       setMicConsent(true);
       return;
     }
+    if (voice.listening) {
+      voice.stopConversation();
+      return;
+    }
     if (live.status === "connected") {
       void live.stop();
-      voice.listenContinuous();
-    } else voice.listen();
+      voice.startConversation();
+    } else voice.startConversation();
   }
   const independent = lesson.attempts.filter(
     (a) => a.correct && a.hintsSeen === 0,
@@ -691,6 +782,8 @@ export function App() {
                               ? "listening"
                               : voice.speaking
                                 ? "speaking"
+                                : aiGenerating
+                                  ? "thinking"
                                 : feedback?.correct
                                   ? "encouraging"
                                   : "ready"
@@ -838,13 +931,19 @@ export function App() {
                     ? "live avatar video"
                     : samplePlaying
                       ? "fixed audio video sample"
-                      : "browser voice"}
+                      : aiGenerating
+                        ? "AI tutor thinking"
+                        : aiConfigured
+                          ? "AI tutor ready"
+                          : "AI setup needed"}
                   <br />
                   {live.status === "connected"
                     ? "Speech and face stream together; open-ended AI is planned."
                     : samplePlaying
                       ? "This clip was rendered offline; it does not respond to the lesson."
-                      : "AI conversation & precise lip-sync need a live service."}
+                    : aiConfigured
+                      ? "Ask anything about this problem; Asha listens, thinks, speaks, then listens again."
+                      : "Add a server-side OpenAI API key to turn on live AI replies."}
                 </p>
               </div>
             </aside>
@@ -874,7 +973,7 @@ export function App() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (input.trim()) {
+                if (input.trim() && !aiGenerating) {
                   handleText(input.trim());
                   setInput("");
                 }
@@ -891,7 +990,7 @@ export function App() {
                       : "Use microphone"
                 }
                 onClick={mic}
-                disabled={lesson.ended}
+                disabled={lesson.ended || aiGenerating || tutorSpeaking}
               >
                 {voice.listening ? <MicOff size={20} /> : <Mic size={20} />}
               </button>
@@ -900,18 +999,20 @@ export function App() {
                 placeholder={
                   lesson.ended
                     ? "Lesson complete. Practice again to keep going."
-                    : "Type “left”, “equal”, “hint”, or “show circles”…"
+                    : aiGenerating
+                      ? "Asha is thinking…"
+                      : "Ask Asha about the fractions…"
                 }
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                disabled={lesson.ended}
+                disabled={lesson.ended || aiGenerating}
                 maxLength={500}
               />
               <button
                 className="send-button"
                 type="submit"
                 aria-label="Send message"
-                disabled={!input.trim() || lesson.ended}
+                disabled={!input.trim() || lesson.ended || aiGenerating}
               >
                 <Send size={17} />
               </button>
@@ -919,14 +1020,14 @@ export function App() {
             <div className="composer-footer">
               <span>Voice is optional. Your pace is what matters.</span>
               <div>
-                {tutorSpeaking && (
+                {(tutorSpeaking || aiGenerating) && (
                   <button
                     onClick={() => {
-                      voice.stopSpeech();
-                      void live.stop();
+                      stopOutput();
+                      voice.resumeConversation();
                     }}
                   >
-                    <Square size={12} /> Stop speaking
+                    <Square size={12} /> Stop response
                   </button>
                 )}
                 <button
@@ -1002,10 +1103,10 @@ export function App() {
               />
             </label>
             <p>
-              This prototype uses a local, rule-based lesson. With a connected
-              avatar service, speech and facial video arrive together over
-              WebRTC. Otherwise, the portrait is a still-frame preview and
-              browser speech availability varies.
+              The lesson engine checks answers locally. Open-ended replies use
+              the configured AI model. Browser speech availability varies; a
+              connected avatar service can stream generated speech and facial
+              video over WebRTC.
             </p>
             <button
               className="secondary-button"
@@ -1031,10 +1132,11 @@ export function App() {
             <h2 id="mic-title">Talk it through.</h2>
             <p>
               Your browser may send microphone audio to its speech-recognition
-              provider. This app does not record or store audio. You can always
-              type instead.{" "}
-              {live.status === "connected" &&
-                "In live video mode, the microphone stays on until you stop it. Headphones help prevent echo."}
+              provider. The resulting transcript is sent to the configured AI
+              service for open-ended replies. This app does not record or store
+              microphone audio. You can always type instead. Each turn pauses
+              listening while Asha replies, then starts again. You can stop at
+              any time.
             </p>
             <div className="modal-actions">
               <button
@@ -1048,8 +1150,7 @@ export function App() {
                 onClick={() => {
                   setConsented(true);
                   setMicConsent(false);
-                  if (live.status === "connected") voice.listenContinuous();
-                  else voice.listen();
+                  voice.startConversation();
                 }}
               >
                 Use browser microphone

@@ -4,13 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite apps/web --host 127.0.0.1 --port 4317",
+    "dev": "node scripts/dev.mjs",
     "build": "tsc --noEmit && vite build apps/web",
     "test": "tsx --test tests/*.test.ts",
     "preview": "vite preview apps/web --host 127.0.0.1 --port 4317",
     "test:browser": "playwright test",
     "test:live-adapter": "LIVE_ADAPTER_TEST=1 playwright test tests/browser/live-avatar.spec.ts",
-    "format": "prettier --write apps/web/src tests playwright.config.ts"
+    "format": "prettier --write apps/web/src tests playwright.config.ts",
+    "dev:web": "vite apps/web --host 127.0.0.1 --port 4317",
+    "dev:ai": "node server/index.mjs"
   },
   "dependencies": {
     "lucide-react": "1.89.0",

@@ -2,7 +2,15 @@
 
 An open-source real-time tutor that listens, speaks, draws, and reacts through an expressive avatar. Built around a shared whiteboard, an explicit learner model, and measurable conversation latency.
 
-**Status: interactive prototype, prerecorded talking sample, and optional live video client.** Local fractions practice and browser voice run without project API keys. Press **Play Asha with sound · fixed audio** to see the offline rendered face and voice sample. A WebRTC integration can stream generated speech and facial video from a separately hosted GPU avatar service. Hosted AI conversation and independently measured low-latency results are not implemented. See [fixed-audio demo](docs/FIXED-AUDIO-DEMO.md), [live avatar setup](docs/LIVE-AVATAR.md), and [current status](docs/STATUS.md).
+**Status: interactive prototype, streaming AI tutor replies, prerecorded talking sample, and optional live video client.** The browser transcribes a learner turn, the local Node service streams an OpenAI model response, browser speech speaks it, and the microphone resumes listening afterward. The exact fraction engine still owns grading and progress. Add a server-only API key to enable the model; without one, the rest of the lesson remains usable. A WebRTC integration can stream generated speech and facial video from a separately hosted GPU avatar service. See [fixed-audio demo](docs/FIXED-AUDIO-DEMO.md), [live avatar setup](docs/LIVE-AVATAR.md), and [current status](docs/STATUS.md).
+
+## Run locally
+
+1. Copy `.env.example` to `.env` and add `OPENAI_API_KEY` from your API project. The key is read only by the local Node service and is never sent to the browser.
+2. Run `npm run dev` and open the printed Vite URL. This starts the tutor API and web app together.
+3. Turn on the microphone, allow browser speech recognition, and talk to Asha. Each learner turn is sent as text to the configured model; the browser pauses recognition while Asha replies, then listens again. Headphones help avoid speaker echo.
+
+The configured model is `gpt-5.4-mini` by default and can be changed with `OPENAI_MODEL`. API usage may incur provider charges. Browser speech recognition can also send audio to the browser's recognition provider.
 
 ## The experience
 

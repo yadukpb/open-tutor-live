@@ -4,12 +4,13 @@
 
 - React/TypeScript/Vite learning studio with responsive layouts and accessible text controls.
 - Original photorealistic seated full-body preview for Asha, with generated rest, open-hand speaking, and teaching-point poses. Browser crossfades between still frames on-device, with avatar-off fallback and reduced-motion support. This is a low-compute pose sequence, not continuous skeletal animation or live video; precise lip-sync is not implemented.
+- Turn-based live tutor AI path: browser speech recognition produces a final transcript, a local Node service streams OpenAI Chat Completions, and browser speech synthesis speaks the response before reopening the microphone. The model can explain and converse; deterministic fraction code remains the only grader. Requires a server-side `OPENAI_API_KEY` in `.env`; no key is present in this workspace, so a real provider call has not been verified.
 - A separate fixed-audio talking-head sample rendered offline from Asha's portrait, with synchronized video and speech. The tutor card labels it as prerecorded; see [demo provenance and measured CPU speed](FIXED-AUDIO-DEMO.md).
 - Optional browser WebRTC client for an external Ditto avatar-service: live audio/video track, lesson speech commands, listening states, interruption commands, and continuous browser recognition while connected. No GPU service is configured in this workspace, so a real rendered call has not been verified here.
 - Five fraction exercises, exact integer grading, progressive hints, solved-state locking, explicit progression, and session summary.
 - Equal-whole fraction bars and circles; diagram style changes preserve the exercise.
-- Text commands: left/right/equal, hint/help, repeat, show bars/circles. Unknown requests receive an explicit capability explanation.
-- Optional browser speech synthesis and one-shot microphone recognition in fallback mode; continuous browser recognition in connected live-video mode, with disclosure before capture and typed fallback.
+- Text commands: left/right/equal, hint/help, repeat, show bars/circles. Other questions are routed to the configured tutor model.
+- Optional browser speech synthesis and conversational browser recognition with turn-taking, disclosure before capture, and typed fallback.
 - Generation-token cancellation for browser speech and request tokens for recognition. Unit-tested presentation gate is a foundation for future timed events, not an implemented streaming protocol.
 - Validated device-local saved progress with explicit continue/start fresh, no raw audio storage.
 - Settings dialogs with focus containment, Escape closing, and return focus.

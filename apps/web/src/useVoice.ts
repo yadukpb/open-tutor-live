@@ -38,6 +38,9 @@ export function useVoice(onInput: (text: string) => void) {
   callback.current = onInput;
   const recognitionToken = useRef(0);
   const continuousMode = useRef(false);
+  const conversationMode = useRef(false);
+  const speechStreamOpen = useRef(false);
+  const pendingSpeech = useRef(0);
   const voiceEnabled = useRef(enabled);
   voiceEnabled.current = enabled;
   const available =
@@ -48,6 +51,8 @@ export function useVoice(onInput: (text: string) => void) {
     );
   const stopSpeech = () => {
     ++generation.current;
+    speechStreamOpen.current = false;
+    pendingSpeech.current = 0;
     window.speechSynthesis?.cancel();
     setSpeaking(false);
     setMouthCue("rest");
@@ -60,17 +65,17 @@ export function useVoice(onInput: (text: string) => void) {
     r?.abort();
     setListening(false);
   };
+  const resumeConversation = () => {
+    if (conversationMode.current && !continuousMode.current) beginRecognition(true);
+  };
   const stop = () => {
     stopSpeech();
     stopListening();
   };
-  const say = (text: string) => {
-    stopSpeech();
-    if (!voiceEnabled.current) return;
+  const queueSpeech = (text: string) => {
+    if (!text.trim() || !voiceEnabled.current) return;
     if (!window.speechSynthesis) {
-      setNotice(
-        "Speech output is unavailable. You can keep learning with text.",
-      );
+      setNotice("Speech output is unavailable. You can keep learning with text.");
       return;
     }
     const token = generation.current;
@@ -97,24 +102,54 @@ export function useVoice(onInput: (text: string) => void) {
     };
     u.onend = () => {
       if (token === generation.current) {
-        setSpeaking(false);
-        setMouthCue("rest");
+        pendingSpeech.current = Math.max(0, pendingSpeech.current - 1);
+        if (pendingSpeech.current === 0 && !speechStreamOpen.current) {
+          setSpeaking(false);
+          setMouthCue("rest");
+          resumeConversation();
+        }
       }
     };
     u.onerror = () => {
       if (token === generation.current) {
-        setSpeaking(false);
-        setMouthCue("rest");
+        pendingSpeech.current = Math.max(0, pendingSpeech.current - 1);
         setNotice(
           "Voice playback stopped. The explanation is available in text.",
         );
+        if (pendingSpeech.current === 0 && !speechStreamOpen.current) {
+          setSpeaking(false);
+          setMouthCue("rest");
+          resumeConversation();
+        }
       }
     };
+    pendingSpeech.current += 1;
     window.speechSynthesis.speak(u);
   };
-  const startListening = (continuous: boolean) => {
-    if (listening) {
-      stopListening();
+  const beginSayStream = () => {
+    stopSpeech();
+    speechStreamOpen.current = voiceEnabled.current && Boolean(window.speechSynthesis);
+    return speechStreamOpen.current;
+  };
+  const finishSayStream = () => {
+    speechStreamOpen.current = false;
+    if (pendingSpeech.current === 0) {
+      setSpeaking(false);
+      setMouthCue("rest");
+      resumeConversation();
+    }
+  };
+  const cancelSayStream = () => stopSpeech();
+  const say = (text: string) => {
+    stopSpeech();
+    if (!voiceEnabled.current) {
+      resumeConversation();
+      return;
+    }
+    queueSpeech(text);
+  };
+  const beginRecognition = (continuous: boolean) => {
+    if (recognizer.current) {
       return;
     }
     stopSpeech();
@@ -141,7 +176,7 @@ export function useVoice(onInput: (text: string) => void) {
         if (!result?.isFinal) continue;
         const text = result[0]?.transcript?.trim();
         if (text) {
-          if (!continuous) stopListening();
+          if (!continuous || conversationMode.current) stopListening();
           callback.current(text);
         }
       }
@@ -183,8 +218,26 @@ export function useVoice(onInput: (text: string) => void) {
       setNotice("Could not start the microphone. Please type instead.");
     }
   };
+  const startListening = (continuous: boolean) => {
+    if (recognizer.current) {
+      conversationMode.current = false;
+      stopListening();
+      return;
+    }
+    beginRecognition(continuous);
+  };
   const listen = () => startListening(false);
   const listenContinuous = () => startListening(true);
+  const startConversation = () => {
+    conversationMode.current = true;
+    voiceEnabled.current = true;
+    setEnabled(true);
+    if (!recognizer.current) beginRecognition(true);
+  };
+  const stopConversation = () => {
+    conversationMode.current = false;
+    stopListening();
+  };
   const toggle = () => {
     if (enabled) stopSpeech();
     voiceEnabled.current = !enabled;
@@ -211,6 +264,13 @@ export function useVoice(onInput: (text: string) => void) {
     stopSpeech,
     listen,
     listenContinuous,
+    startConversation,
+    stopConversation,
+    resumeConversation,
+    beginSayStream,
+    queueSpeech,
+    finishSayStream,
+    cancelSayStream,
     stopListening,
     toggle,
     setNotice,

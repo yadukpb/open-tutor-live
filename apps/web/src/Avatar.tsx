@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export type TutorMood = "ready" | "speaking" | "listening" | "encouraging";
+export type TutorMood = "ready" | "speaking" | "listening" | "thinking" | "encouraging";
 export type MouthCue = "rest" | "open" | "wide" | "round" | "closed";
 
 /** Lightweight upper-body avatar presentation for CPU-only playback. */
@@ -57,6 +57,8 @@ export function Avatar({
               ? "LISTENING"
               : mood === "speaking"
                 ? "SPEAKING"
+                : mood === "thinking"
+                  ? "THINKING"
                 : mood === "encouraging"
                   ? "NICE WORK"
                   : "READY"}

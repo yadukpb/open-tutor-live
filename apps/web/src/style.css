@@ -709,6 +709,9 @@ h1 {
 .upper-body-avatar.mood-listening .upper-body-base {
   animation: tutor-body-listen 5s ease-in-out infinite;
 }
+.upper-body-avatar.mood-thinking .upper-body-base {
+  animation: tutor-body-listen 3.2s ease-in-out infinite;
+}
 .upper-body-avatar.mood-encouraging .upper-body-base {
   animation: tutor-body-encourage 2.4s ease-in-out 2;
 }
