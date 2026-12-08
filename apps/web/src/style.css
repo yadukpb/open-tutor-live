@@ -1129,12 +1129,17 @@ h1 {
   gap: 15px;
 }
 .composer-footer button {
-  background: transparent;
-  color: #8aa08c;
+  min-height: 34px;
+  padding: 7px 10px;
+  background: #eef6f2;
+  border: 1px solid #bad5c9;
+  border-radius: 7px;
+  color: #315e52;
   display: flex;
   gap: 6px;
   align-items: center;
-  font-size: 10px;
+  font-size: 12px;
+  font-weight: 650;
 }
 .voice-notice {
   font-size: 12px;

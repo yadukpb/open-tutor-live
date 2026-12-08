@@ -1128,7 +1128,7 @@ export function App() {
                   ) : (
                     <VolumeX size={14} />
                   )}{" "}
-                  Voice {voice.enabled ? "on" : "off"}
+                  {voice.enabled ? "Voice on" : "Enable voice"}
                 </button>
               </div>
             </div>
