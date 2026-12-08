@@ -661,7 +661,7 @@ h1 {
 }
 .avatar-stage {
   position: relative;
-  height: 390px;
+  height: 540px;
   margin: -3px -17px 0;
   overflow: hidden;
   background: radial-gradient(ellipse at 50% 70%, #d3e6d8, transparent 65%);
@@ -690,12 +690,18 @@ h1 {
   animation: portrait-breathe 6s ease-in-out infinite;
 }
 .upper-body-avatar {
-  background: #d8d5d2;
+  background: transparent;
 }
 .upper-body-base {
-  object-position: center 20%;
+  object-fit: contain;
+  object-position: center bottom;
+  opacity: 0;
+  transition: opacity 420ms ease-in-out;
   animation: tutor-body-idle 7s ease-in-out infinite;
   transform-origin: 50% 35%;
+}
+.upper-body-base.active {
+  opacity: 1;
 }
 .upper-body-avatar.mood-speaking .upper-body-base {
   animation: tutor-body-speak 2.8s ease-in-out infinite;
@@ -724,12 +730,12 @@ h1 {
 .portrait-avatar-mouth {
   opacity: 0;
   mask-image: radial-gradient(
-    ellipse 16% 10% at 51% 53%,
+    ellipse 16% 10% at 51% 27%,
     #000 30%,
     transparent 100%
   );
   -webkit-mask-image: radial-gradient(
-    ellipse 16% 10% at 51% 53%,
+    ellipse 16% 10% at 51% 27%,
     #000 30%,
     transparent 100%
   );
@@ -1403,7 +1409,7 @@ h1 {
     grid-template-columns: minmax(0, 1fr) 400px;
   }
   .avatar-stage {
-    height: 300px;
+    height: 420px;
   }
   .fraction-bar {
     height: 95px;

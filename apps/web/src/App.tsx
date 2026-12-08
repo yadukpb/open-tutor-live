@@ -696,7 +696,6 @@ export function App() {
                                   : "ready"
                           }
                           reduced={reduced}
-                          mouthCue={voice.mouthCue}
                         />
                       </Suspense>
                     )

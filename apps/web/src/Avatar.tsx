@@ -7,26 +7,28 @@ export type MouthCue = "rest" | "open" | "wide" | "round" | "closed";
 export function Avatar({
   mood,
   reduced,
-  mouthCue = "rest",
 }: {
   mood: TutorMood;
   reduced: boolean;
-  mouthCue?: MouthCue;
 }) {
   const [failed, setFailed] = useState(false);
-  const [mouthOpen, setMouthOpen] = useState(false);
+  const [gesture, setGesture] = useState<"rest" | "open">("rest");
 
   useEffect(() => {
     if (mood !== "speaking" || reduced) {
-      setMouthOpen(mood === "speaking" && mouthCue !== "closed");
+      setGesture("rest");
       return;
     }
-    const interval = window.setInterval(
-      () => setMouthOpen((open) => !open),
-      210,
-    );
+    // Hold each pose long enough to read as a conversational gesture.
+    let open = false;
+    const interval = window.setInterval(() => {
+      open = !open;
+      setGesture(open ? "open" : "rest");
+    }, 1650);
     return () => window.clearInterval(interval);
-  }, [mood, reduced, mouthCue]);
+  }, [mood, reduced]);
+
+  const pose = mood === "encouraging" ? "point" : gesture;
 
   return (
     <div
@@ -40,22 +42,16 @@ export function Avatar({
         </div>
       ) : (
         <>
-          <img
-            className="portrait-avatar-base upper-body-base"
-            src="/asha/upper-body.png"
-            alt=""
-            aria-hidden="true"
-            onError={() => setFailed(true)}
-          />
-          {mood === "speaking" && (
+          {(["rest", "open", "point"] as const).map((poseName) => (
             <img
-              className={`portrait-avatar-mouth${mouthOpen && mouthCue !== "closed" ? " open" : ""}`}
-              src="/asha/speaking.webp"
+              key={poseName}
+              className={`portrait-avatar-base upper-body-base pose-${poseName}${pose === poseName ? " active" : ""}`}
+              src={`/asha/full-body-${poseName}.png`}
               alt=""
               aria-hidden="true"
               onError={() => setFailed(true)}
             />
-          )}
+          ))}
           <span className="avatar-state-indicator" aria-hidden="true">
             {mood === "listening"
               ? "LISTENING"
