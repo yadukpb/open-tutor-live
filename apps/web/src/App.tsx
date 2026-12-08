@@ -128,6 +128,7 @@ export function App() {
   const [micConsent, setMicConsent] = useState(false);
   const [consented, setConsented] = useState(false);
   const [avatarOn, setAvatarOn] = useState(true);
+  const [samplePlaying, setSamplePlaying] = useState(false);
   const [settings, setSettings] = useState(false);
   const [storageError, setStorageError] = useState("");
   const [reduced, setReduced] = useState(
@@ -135,7 +136,8 @@ export function App() {
   );
   const voice = useVoice(handleText);
   const live = useLiveAvatar();
-  const liveActive = live.status === "connecting" || live.status === "connected";
+  const liveActive =
+    live.status === "connecting" || live.status === "connected";
   const tutorSpeaking = voice.speaking || live.speaking;
   const p = problems[lesson.index];
   const solved = lesson.solved.includes(p.id);
@@ -644,12 +646,35 @@ export function App() {
                           onClick={(event) => void event.currentTarget.play()}
                         />
                         {!live.hasVideo && (
-                          <span className="live-avatar-loading">Connecting live video…</span>
+                          <span className="live-avatar-loading">
+                            Connecting live video…
+                          </span>
                         )}
                         <span className="live-avatar-label">LIVE AI VIDEO</span>
                       </div>
+                    ) : samplePlaying ? (
+                      <div className="live-avatar-stage">
+                        <video
+                          autoPlay
+                          controls
+                          playsInline
+                          poster="/asha/ready.webp"
+                          src="/asha/asha-demo.mp4"
+                          aria-label="Pre-rendered sample of Asha speaking about fractions"
+                          onError={() => setSamplePlaying(false)}
+                        />
+                        <span className="live-avatar-label">
+                          PRE-RENDERED SAMPLE
+                        </span>
+                      </div>
                     ) : (
-                      <Suspense fallback={<div className="avatar-off"><span>Getting Asha ready…</span></div>}>
+                      <Suspense
+                        fallback={
+                          <div className="avatar-off">
+                            <span>Getting Asha ready…</span>
+                          </div>
+                        }
+                      >
                         <Avatar
                           mood={
                             voice.listening
@@ -690,11 +715,13 @@ export function App() {
                     <i />
                     <i />
                   </span>
-                  {voice.listening
-                    ? "Listening to you"
-                    : tutorSpeaking
-                      ? "Talking it through"
-                      : "Here when you’re ready"}
+                  {samplePlaying
+                    ? "Playing a fixed audio sample"
+                    : voice.listening
+                      ? "Listening to you"
+                      : tutorSpeaking
+                        ? "Talking it through"
+                        : "Here when you’re ready"}
                 </div>
                 <div className="tutor-caption">
                   <span>ASHA</span>
@@ -711,6 +738,20 @@ export function App() {
                 >
                   <Volume2 size={15} /> Hear this explanation
                 </button>
+                {!liveActive && avatarOn && (
+                  <button
+                    className="live-connect-button"
+                    type="button"
+                    onClick={() => {
+                      voice.stop();
+                      setSamplePlaying((playing) => !playing);
+                    }}
+                  >
+                    {samplePlaying
+                      ? "Close talking sample"
+                      : "Watch Asha talk · fixed audio"}
+                  </button>
+                )}
                 {live.configured ? (
                   <button
                     className="live-connect-button"
@@ -719,8 +760,8 @@ export function App() {
                       if (liveActive) {
                         voice.stopListening();
                         void live.disconnect();
-                      }
-                      else {
+                      } else {
+                        setSamplePlaying(false);
                         if (!voice.enabled) voice.toggle();
                         void live.connect();
                       }
@@ -729,9 +770,15 @@ export function App() {
                     {liveActive ? "End live video" : "Start live video"}
                   </button>
                 ) : (
-                  <p className="live-unavailable">Live video needs an avatar server.</p>
+                  <p className="live-unavailable">
+                    Live video needs an avatar server.
+                  </p>
                 )}
-                {live.error && <p className="live-error" role="status">{live.error}</p>}
+                {live.error && (
+                  <p className="live-error" role="status">
+                    {live.error}
+                  </p>
+                )}
               </section>
               <div className="thought-card">
                 <span className="thought-icon">
@@ -748,11 +795,18 @@ export function App() {
               <div className="prototype-note">
                 <FlaskConical size={15} />
                 <p>
-                  Local lesson engine · {live.status === "connected" ? "live avatar video" : "browser voice"}
+                  Local lesson engine ·{" "}
+                  {live.status === "connected"
+                    ? "live avatar video"
+                    : samplePlaying
+                      ? "fixed audio video sample"
+                      : "browser voice"}
                   <br />
                   {live.status === "connected"
                     ? "Speech and face stream together; open-ended AI is planned."
-                    : "AI conversation & precise lip-sync need a live service."}
+                    : samplePlaying
+                      ? "This clip was rendered offline; it does not respond to the lesson."
+                      : "AI conversation & precise lip-sync need a live service."}
                 </p>
               </div>
             </aside>
@@ -828,14 +882,22 @@ export function App() {
               <span>Voice is optional. Your pace is what matters.</span>
               <div>
                 {tutorSpeaking && (
-                  <button onClick={() => { voice.stopSpeech(); void live.stop(); }}>
+                  <button
+                    onClick={() => {
+                      voice.stopSpeech();
+                      void live.stop();
+                    }}
+                  >
                     <Square size={12} /> Stop speaking
                   </button>
                 )}
-                <button onClick={() => {
-                  if (voice.enabled) void live.stop();
-                  voice.toggle();
-                }} aria-pressed={voice.enabled}>
+                <button
+                  onClick={() => {
+                    if (voice.enabled) void live.stop();
+                    voice.toggle();
+                  }}
+                  aria-pressed={voice.enabled}
+                >
                   {voice.enabled ? (
                     <Volume2 size={14} />
                   ) : (
@@ -883,6 +945,7 @@ export function App() {
                 onChange={(e) => {
                   setAvatarOn(e.target.checked);
                   if (!e.target.checked) {
+                    setSamplePlaying(false);
                     voice.stopListening();
                     void live.disconnect();
                   }
@@ -902,9 +965,9 @@ export function App() {
             </label>
             <p>
               This prototype uses a local, rule-based lesson. With a connected
-              avatar service, speech and facial video arrive together over WebRTC.
-              Otherwise, the portrait is a still-frame preview and browser speech
-              availability varies.
+              avatar service, speech and facial video arrive together over
+              WebRTC. Otherwise, the portrait is a still-frame preview and
+              browser speech availability varies.
             </p>
             <button
               className="secondary-button"
@@ -931,7 +994,9 @@ export function App() {
             <p>
               Your browser may send microphone audio to its speech-recognition
               provider. This app does not record or store audio. You can always
-              type instead. {live.status === "connected" && "In live video mode, the microphone stays on until you stop it. Headphones help prevent echo."}
+              type instead.{" "}
+              {live.status === "connected" &&
+                "In live video mode, the microphone stays on until you stop it. Headphones help prevent echo."}
             </p>
             <div className="modal-actions">
               <button

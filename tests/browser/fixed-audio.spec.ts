@@ -1,0 +1,25 @@
+import { expect, test } from "@playwright/test";
+
+test("fixed-audio Asha video loads and plays from the tutor card", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Watch Asha talk · fixed audio" })
+    .click();
+  const video = page.locator(
+    'video[aria-label="Pre-rendered sample of Asha speaking about fractions"]',
+  );
+  await expect(video).toBeVisible();
+  await expect(page.getByText("PRE-RENDERED SAMPLE")).toBeVisible();
+  await expect
+    .poll(() =>
+      video.evaluate((element: HTMLVideoElement) => element.readyState),
+    )
+    .toBeGreaterThanOrEqual(2);
+  expect(
+    await video.evaluate((element: HTMLVideoElement) => element.duration),
+  ).toBeGreaterThan(2);
+  await page.getByRole("button", { name: "Close talking sample" }).click();
+  await expect(video).toHaveCount(0);
+});
