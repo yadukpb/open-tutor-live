@@ -3,7 +3,7 @@
 ## Working first slice
 
 - React/TypeScript/Vite learning studio with responsive layouts and accessible text controls.
-- Original photorealistic portrait preview for Asha, with ready/listening/encouraging/speaking frames, subtle breathing motion, avatar-off fallback, and reduced-motion support. It uses pre-generated stills rather than a live video model; speech mouth motion is approximate.
+- Original photorealistic seated full-body preview for Asha, with generated rest, open-hand speaking, and teaching-point poses. Browser crossfades between still frames on-device, with avatar-off fallback and reduced-motion support. This is a low-compute pose sequence, not continuous skeletal animation or live video; precise lip-sync is not implemented.
 - A separate fixed-audio talking-head sample rendered offline from Asha's portrait, with synchronized video and speech. The tutor card labels it as prerecorded; see [demo provenance and measured CPU speed](FIXED-AUDIO-DEMO.md).
 - Optional browser WebRTC client for an external Ditto avatar-service: live audio/video track, lesson speech commands, listening states, interruption commands, and continuous browser recognition while connected. No GPU service is configured in this workspace, so a real rendered call has not been verified here.
 - Five fraction exercises, exact integer grading, progressive hints, solved-state locking, explicit progression, and session summary.

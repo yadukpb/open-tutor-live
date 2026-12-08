@@ -1,13 +1,13 @@
 # Avatar and synchronized presentation
 
 ## Scope
-The first visual preview uses generated still frames of an original fictional adult tutor. It demonstrates the desired photorealistic face, state changes, and basic speech motion, but it is not live generated video or phoneme-accurate lip-sync. Keep an avatar-off fallback. Production animation later uses a licensed real-time renderer and measured audiovisual synchronization.
+The local visual preview uses generated full-body still frames of an original fictional adult tutor: seated rest, open-hand explanation, and a teaching-point pose. The browser crossfades these poses on-device to keep playback light enough for CPU-only laptops. It is not continuous skeletal animation, live generated video, or phoneme-accurate lip-sync. Keep an avatar-off fallback. Production animation later uses a licensed real-time renderer and measured audiovisual synchronization.
 
 ## Expression model
-Attentive: neutral mouth and gentle posture. Explaining: bounded mouth motion while speaker reports speaking. Encouraging: smile after a correct answer. Thinking: subtle gaze change. Motion communicates tutor state only; it does not claim to infer the learner's feelings. Avoid relentless motion or rewarding every interaction equally.
+Attentive: seated rest pose. Explaining: periodically crossfade to the open-hand pose while speaking. Encouraging: show the teaching-point pose after a correct answer. Thinking: return to rest. Motion communicates tutor state only; it does not claim to infer the learner's feelings. Avoid relentless motion or rewarding every interaction equally.
 
 ## Render lifecycle
-The portrait preview loads one base frame and a speaking frame only while needed. Its animations stop on unmount. If an image fails, display a static fallback. Reduced-motion preference disables idle animation; spoken state remains readable in text. A later real-time renderer must manage its own GPU resources, streams, and cleanup.
+The local pose preview loads three same-scene frames and crossfades them for state changes. Timers stop on unmount. If an image fails, display a static fallback. Reduced-motion preference disables pose cycling; spoken state remains readable in text. A later real-time renderer must manage its own GPU resources, streams, and cleanup.
 
 ## Audio ownership decision
 Browser prototype: speechSynthesis owns audio; callbacks switch expression and mouth animation. No synchronized phonemes are claimed. Hosted spike: choose either authoritative WebRTC playout with externally controlled visemes, or an owned PCM AudioWorklet with an avatar streamer. Never play both tracks. Validate echo cancellation and buffer behavior for the selected owner.
