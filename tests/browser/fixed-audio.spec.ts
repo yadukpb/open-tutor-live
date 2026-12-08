@@ -12,6 +12,11 @@ test("fixed-audio Asha video loads and plays from the tutor card", async ({
   );
   await expect(video).toBeVisible();
   await expect(page.getByText("PRE-RENDERED SAMPLE")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Oh, I see why that looks tricky. One half is the same as two fourths.",
+    ),
+  ).toBeVisible();
   await expect
     .poll(() =>
       video.evaluate((element: HTMLVideoElement) => element.readyState),

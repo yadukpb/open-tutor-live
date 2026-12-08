@@ -50,6 +50,8 @@ interface Message {
 }
 const intro =
   "Let’s compare two fractions. Both wholes are the same size. Which fraction is larger: two thirds or three quarters?";
+const sampleLine =
+  "Oh, I see why that looks tricky. One half is the same as two fourths.";
 function Diagram({
   value,
   mode,
@@ -733,19 +735,21 @@ export function App() {
                 </div>
                 <div className="tutor-caption">
                   <span>ASHA</span>
-                  <p>{latest}</p>
+                  <p>{samplePlaying ? sampleLine : latest}</p>
                 </div>
-                <button
-                  className="repeat-button"
-                  disabled={lesson.ended}
-                  onClick={() => {
-                    if (!voice.enabled) voice.toggle();
-                    if (live.status === "connected") void live.say(latest);
-                    else voice.say(latest);
-                  }}
-                >
-                  <Volume2 size={15} /> Hear this explanation
-                </button>
+                {!samplePlaying && (
+                  <button
+                    className="repeat-button"
+                    disabled={lesson.ended}
+                    onClick={() => {
+                      if (!voice.enabled) voice.toggle();
+                      if (live.status === "connected") void live.say(latest);
+                      else voice.say(latest);
+                    }}
+                  >
+                    <Volume2 size={15} /> Hear this explanation
+                  </button>
+                )}
                 {!liveActive && avatarOn && (
                   <>
                     <button
