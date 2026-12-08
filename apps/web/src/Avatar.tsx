@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 export type TutorMood = "ready" | "speaking" | "listening" | "encouraging";
 export type MouthCue = "rest" | "open" | "wide" | "round" | "closed";
 
-/** Original fictional portrait frames. A photorealistic visual preview, not generated live video. */
+/** Lightweight upper-body avatar presentation for CPU-only playback. */
 export function Avatar({
   mood,
   reduced,
@@ -21,30 +21,28 @@ export function Avatar({
       setMouthOpen(mood === "speaking" && mouthCue !== "closed");
       return;
     }
-    const interval = window.setInterval(() => setMouthOpen((open) => !open), 210);
+    const interval = window.setInterval(
+      () => setMouthOpen((open) => !open),
+      210,
+    );
     return () => window.clearInterval(interval);
   }, [mood, reduced, mouthCue]);
 
-  const expression =
-    mood === "listening"
-      ? "listening"
-      : mood === "encouraging"
-        ? "encouraging"
-        : "ready";
-
   return (
     <div
-      className={`avatar-canvas portrait-avatar${reduced ? " reduced" : ""}`}
+      className={`avatar-canvas portrait-avatar upper-body-avatar mood-${mood}${reduced ? " reduced" : ""}`}
       role="img"
       aria-label={`Asha, your tutor, ${mood}`}
     >
       {failed ? (
-        <div className="avatar-fallback" aria-hidden="true">◡</div>
+        <div className="avatar-fallback" aria-hidden="true">
+          ◡
+        </div>
       ) : (
         <>
           <img
-            className="portrait-avatar-base"
-            src={`/asha/${expression}.webp`}
+            className="portrait-avatar-base upper-body-base"
+            src="/asha/upper-body.png"
             alt=""
             aria-hidden="true"
             onError={() => setFailed(true)}
@@ -58,8 +56,14 @@ export function Avatar({
               onError={() => setFailed(true)}
             />
           )}
-          <span className="portrait-avatar-disclosure" aria-hidden="true">
-            AI tutor · portrait preview
+          <span className="avatar-state-indicator" aria-hidden="true">
+            {mood === "listening"
+              ? "LISTENING"
+              : mood === "speaking"
+                ? "SPEAKING"
+                : mood === "encouraging"
+                  ? "NICE WORK"
+                  : "READY"}
           </span>
         </>
       )}
