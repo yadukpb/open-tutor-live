@@ -1,0 +1,31 @@
+{
+  "name": "open-tutor-live",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite apps/web --host 127.0.0.1 --port 4317",
+    "build": "tsc --noEmit && vite build apps/web",
+    "test": "tsx --test tests/*.test.ts",
+    "preview": "vite preview apps/web --host 127.0.0.1 --port 4317",
+    "test:browser": "playwright test",
+    "format": "prettier --write apps/web/src tests playwright.config.ts"
+  },
+  "dependencies": {
+    "lucide-react": "1.89.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
+    "prettier": "3.10.2",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  }
+}

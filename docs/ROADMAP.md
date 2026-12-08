@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Planning estimate: 5–7 focused engineering weeks for a credible demo, contingent on provider access, avatar licensing, and the M0 playback spike. Deliverables below are uncompleted.
+Planning estimate: 5–7 focused engineering weeks for a credible demo, contingent on provider access, avatar licensing, and the M0 playback spike. Completion is tracked below and in [current status](STATUS.md). M0 remains open; the first local slice implements part of M1 independently.
 
 ## M0 — Technical feasibility (3–4 days)
 
@@ -15,8 +15,8 @@ Exit: a spoken exchange, correctly stopped on interruption, with a synchronized 
 
 ## M1 — Product/UI vertical slice (week 1)
 
-- [ ] React learning room, responsive board-first layout, caption and input controls.
-- [ ] Typed fraction scenes, exact grading, 5 reviewed items, three hint levels.
+- [x] React learning room, responsive board-first layout, caption and input controls.
+- [x] Typed fraction scenes, exact grading, 5 authored items, three hint levels (independent content review still pending).
 - [ ] Single session controller and protocol schemas.
 - [ ] Voice + text share lesson state; keyboard interaction works.
 

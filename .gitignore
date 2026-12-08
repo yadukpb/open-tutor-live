@@ -10,3 +10,5 @@ coverage/
 recordings/
 benchmark-results/
 .DS_Store
+playwright-report/
+test-results/

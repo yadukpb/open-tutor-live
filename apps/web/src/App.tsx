@@ -1,0 +1,886 @@
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  CircleHelp,
+  Command,
+  FlaskConical,
+  Lightbulb,
+  MessageSquare,
+  Mic,
+  MicOff,
+  MoreHorizontal,
+  RotateCcw,
+  Send,
+  Settings2,
+  Shapes,
+  Sparkles,
+  Square,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+const Avatar = lazy(() =>
+  import("./Avatar").then((module) => ({ default: module.Avatar })),
+);
+import {
+  compare,
+  hint,
+  newLesson,
+  next,
+  parseAnswer,
+  problems,
+  restore,
+  STORAGE_KEY,
+  submit,
+  type Answer,
+  type Fraction,
+  type Lesson,
+  type Representation,
+} from "./engine";
+import { useVoice } from "./useVoice";
+interface Message {
+  role: "tutor" | "learner";
+  text: string;
+}
+const intro =
+  "Let’s compare two fractions. Both wholes are the same size. Which fraction is larger: two thirds or three quarters?";
+function Diagram({
+  value,
+  mode,
+  label,
+}: {
+  value: Fraction;
+  mode: Representation;
+  label: string;
+}) {
+  const [n, d] = value;
+  return (
+    <div
+      className="diagram"
+      role="img"
+      aria-label={`${label}: ${n} out of ${d} equal parts shaded`}
+    >
+      {mode === "bars" ? (
+        <div className="fraction-bar">
+          {Array.from({ length: d }, (_, i) => (
+            <div key={i} className={i < n ? "filled" : ""} />
+          ))}
+        </div>
+      ) : (
+        <svg
+          className="fraction-circle"
+          viewBox="0 0 160 160"
+          aria-hidden="true"
+        >
+          {Array.from({ length: d }, (_, i) => {
+            const a = (i / d) * Math.PI * 2 - Math.PI / 2,
+              b = ((i + 1) / d) * Math.PI * 2 - Math.PI / 2;
+            return (
+              <path
+                key={i}
+                d={
+                  d === 1
+                    ? "M80 8 A72 72 0 1 1 79.99 8 Z"
+                    : `M80 80 L${80 + 72 * Math.cos(a)} ${80 + 72 * Math.sin(a)} A72 72 0 ${1 / d > 0.5 ? 1 : 0} 1 ${80 + 72 * Math.cos(b)} ${80 + 72 * Math.sin(b)} Z`
+                }
+                fill={i < n ? "var(--fraction-color)" : "#edf1f1"}
+                stroke="white"
+                strokeWidth="3"
+              />
+            );
+          })}
+        </svg>
+      )}
+      <span className="fraction-number" aria-hidden="true">
+        <span>{n}</span>
+        <span>{d}</span>
+      </span>
+    </div>
+  );
+}
+function loadSaved() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? restore(raw) : null;
+  } catch {
+    return null;
+  }
+}
+export function App() {
+  const [lesson, setLesson] = useState<Lesson>(newLesson);
+  const [saved, setSaved] = useState<Lesson | null>(loadSaved);
+  const pending = useRef(Boolean(saved));
+  const [representation, setRepresentation] = useState<Representation>("bars");
+  const [messages, setMessages] = useState<Message[]>([
+    { role: "tutor", text: intro },
+  ]);
+  const [input, setInput] = useState("");
+  const [feedback, setFeedback] = useState<{
+    text: string;
+    correct: boolean;
+  } | null>(null);
+  const [transcript, setTranscript] = useState(false);
+  const [micConsent, setMicConsent] = useState(false);
+  const [consented, setConsented] = useState(false);
+  const [avatarOn, setAvatarOn] = useState(true);
+  const [settings, setSettings] = useState(false);
+  const [storageError, setStorageError] = useState("");
+  const [reduced, setReduced] = useState(
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  const voice = useVoice(handleText);
+  const p = problems[lesson.index];
+  const solved = lesson.solved.includes(p.id);
+  const latest =
+    messages.filter((m) => m.role === "tutor").at(-1)?.text || intro;
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const listener = () => setReduced(media.matches);
+    media.addEventListener("change", listener);
+    return () => media.removeEventListener("change", listener);
+  }, []);
+  useEffect(() => {
+    if (pending.current) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(lesson));
+    } catch {
+      setStorageError(
+        "Progress cannot be saved in this browser. Keep this tab open.",
+      );
+    }
+  }, [lesson]);
+  useEffect(() => {
+    if (!settings && !micConsent) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+    const focusable = () =>
+      Array.from(
+        dialog?.querySelectorAll<HTMLElement>(
+          "button:not(:disabled),input:not(:disabled),a[href]",
+        ) || [],
+      );
+    focusable()[0]?.focus();
+    function keydown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setSettings(false);
+        setMicConsent(false);
+        return;
+      }
+      if (event.key === "Tab") {
+        const items = focusable();
+        const first = items[0],
+          last = items.at(-1);
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    }
+    document.addEventListener("keydown", keydown);
+    return () => {
+      document.removeEventListener("keydown", keydown);
+      previous?.focus();
+    };
+  }, [settings, micConsent]);
+  function respond(text: string) {
+    setMessages((m) => [...m, { role: "tutor", text }]);
+    voice.say(text);
+  }
+  function answer(value: Answer) {
+    if (lesson.ended || solved) return;
+    voice.stop();
+    const result = submit(lesson, value);
+    setLesson(result.lesson);
+    setFeedback({ text: result.message, correct: result.correct });
+    setMessages((m) => [
+      ...m,
+      {
+        role: "learner",
+        text:
+          value === "equal"
+            ? "They are equal."
+            : `The ${value} fraction is larger.`,
+      },
+    ]);
+    respond(result.message);
+  }
+  function giveHint() {
+    if (lesson.ended) return;
+    if (solved) {
+      respond(p.explanation);
+      return;
+    }
+    const result = hint(lesson);
+    setLesson(result.lesson);
+    setFeedback({ text: result.message, correct: false });
+    respond(result.message);
+  }
+  function handleText(text: string) {
+    if (lesson.ended) return;
+    voice.stop();
+    const value = parseAnswer(text);
+    if (value) {
+      answer(value);
+      return;
+    }
+    setMessages((m) => [...m, { role: "learner", text }]);
+    const command = text.toLowerCase();
+    if (/hint|help|stuck/.test(command)) {
+      giveHint();
+      return;
+    }
+    if (/pizza|circle/.test(command)) {
+      setRepresentation("circles");
+      respond(
+        "Let’s use circles. Each circle is one whole, and both wholes are the same size. Compare the shaded portions.",
+      );
+      return;
+    }
+    if (/bar/.test(command)) {
+      setRepresentation("bars");
+      respond("Let’s use fraction bars. Both bars represent the same whole.");
+      return;
+    }
+    if (/repeat/.test(command)) {
+      respond(latest);
+      return;
+    }
+    respond(
+      "This first prototype understands left, right, equal, hint, repeat, or show circles. Try one of those, or use the buttons on the board. Open-ended AI conversation is coming next.",
+    );
+  }
+  function advance() {
+    voice.stop();
+    const updated = next(lesson);
+    setLesson(updated);
+    setFeedback(null);
+    if (!updated.ended) {
+      const q = problems[updated.index];
+      respond(
+        `Next, compare ${q.left[0]} over ${q.left[1]} and ${q.right[0]} over ${q.right[1]}. Which is larger, or are they equal?`,
+      );
+    }
+  }
+  function restart() {
+    voice.stop();
+    pending.current = false;
+    setSaved(null);
+    setLesson(newLesson());
+    setRepresentation("bars");
+    setFeedback(null);
+    setMessages([{ role: "tutor", text: intro }]);
+    setInput("");
+  }
+  function end() {
+    voice.stop();
+    setLesson((l) => ({ ...l, ended: true }));
+  }
+  function resume() {
+    if (!saved) return;
+    pending.current = false;
+    setLesson(saved);
+    setSaved(null);
+    setFeedback(null);
+    setMessages([
+      {
+        role: "tutor",
+        text: "Welcome back. Your confirmed lesson progress has been restored. Let’s continue where you left off.",
+      },
+    ]);
+  }
+  function mic() {
+    if (!voice.available) {
+      voice.setNotice(
+        "Speech recognition is unavailable in this browser. Type your answer instead.",
+      );
+      return;
+    }
+    if (!consented) {
+      setMicConsent(true);
+      return;
+    }
+    voice.listen();
+  }
+  const independent = lesson.attempts.filter(
+    (a) => a.correct && a.hintsSeen === 0,
+  ).length;
+  return (
+    <div className="app-shell">
+      <a className="skip" href="#board">
+        Skip to lesson
+      </a>
+      <aside className="sidebar">
+        <a className="logo" href="#board">
+          <span className="logo-mark">
+            <Shapes size={23} />
+          </span>
+          <span>
+            open tutor<span className="logo-live">live</span>
+          </span>
+        </a>
+        <div className="workspace-label">YOUR LEARNING SPACE</div>
+        <div className="course-select">
+          <span className="course-icon">
+            <BookOpen size={19} />
+          </span>
+          <div>
+            <strong>Math studio</strong>
+            <span>Explore. Understand. Grow.</span>
+          </div>
+          <ChevronDown size={15} />
+        </div>
+        <div className="sidebar-rule" />
+        <div className="workspace-label">CURRENT LESSON</div>
+        <div className="lesson-nav">
+          <div className="lesson-current">
+            <span className="lesson-dot" />
+            Making sense of fractions
+          </div>
+          <div className="lesson-sub">
+            A little practice, a clearer picture.
+          </div>
+        </div>
+        <div className="lesson-path">
+          {[
+            "Compare unlike fractions",
+            "Same-size pieces",
+            "Different names, same value",
+            "Compare piece sizes",
+            "Try it on your own",
+          ].map((title, i) => (
+            <div
+              key={title}
+              className={`path-item ${lesson.index === i && !lesson.ended ? "current" : ""}`}
+            >
+              <span className="path-indicator">
+                {lesson.solved.includes(problems[i].id) ? (
+                  <Check size={12} />
+                ) : (
+                  i + 1
+                )}
+              </span>
+              <span>{title}</span>
+            </div>
+          ))}
+        </div>
+        <div className="sidebar-bottom">
+          <div className="open-source">
+            <Command size={19} />
+            <div>
+              <strong>Built in the open</strong>
+              <span>Small steps. Shared progress.</span>
+            </div>
+          </div>
+          <a
+            href="https://github.com/yadukpb/open-tutor-live"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Explore the project <ArrowRight size={14} />
+          </a>
+        </div>
+      </aside>
+      <main className="main">
+        <header className="topbar">
+          <div className="breadcrumb">
+            <BookOpen size={16} />
+            <span>Math studio</span>
+            <span className="slash">/</span>
+            <strong>Fractions</strong>
+          </div>
+          <div className="topbar-right">
+            <span className="prototype-tag">Interactive prototype</span>
+            <button
+              className="icon-button"
+              aria-label="Settings"
+              onClick={() => setSettings(true)}
+            >
+              <Settings2 size={18} />
+            </button>
+          </div>
+        </header>
+        <div className="workspace">
+          <div className="page-heading">
+            <div>
+              <div className="eyebrow">
+                <span /> A LITTLE CURIOSITY GOES A LONG WAY
+              </div>
+              <h1>Let’s make it click.</h1>
+              <p>Talk it through. Try it out. Learn at your own pace.</p>
+            </div>
+            <button
+              className="end-button"
+              onClick={end}
+              disabled={lesson.ended}
+            >
+              End lesson <ArrowRight size={15} />
+            </button>
+          </div>
+          {saved && (
+            <div className="restore-banner">
+              <span>You have a saved lesson on this device.</span>
+              <div>
+                <button onClick={resume}>Continue lesson</button>
+                <button onClick={restart}>Start fresh</button>
+              </div>
+            </div>
+          )}
+          {storageError && (
+            <p role="status" className="notice">
+              {storageError}
+            </p>
+          )}
+          <div className="studio-grid">
+            <section
+              className="board-panel"
+              id="board"
+              aria-labelledby={lesson.ended ? undefined : "board-title"}
+              aria-label={lesson.ended ? "Lesson summary" : undefined}
+            >
+              <div className="board-top">
+                <div>
+                  <span className="board-dot" /> YOUR SHARED WHITEBOARD
+                </div>
+                <span className="step-count">
+                  {lesson.ended
+                    ? "Session summary"
+                    : `Question ${lesson.index + 1} of ${problems.length}`}
+                </span>
+              </div>
+              {lesson.ended ? (
+                <div className="summary">
+                  <span className="summary-icon">
+                    <Sparkles size={30} />
+                  </span>
+                  <span className="eyebrow">SMALL STEPS ADD UP</span>
+                  <h2>Look how far you’ve come.</h2>
+                  <p>
+                    You solved {lesson.solved.length} of {problems.length}{" "}
+                    questions. Every attempt gives you something to build on.
+                  </p>
+                  <div className="summary-stats">
+                    <div>
+                      <strong>{lesson.solved.length}</strong>
+                      <span>Questions solved</span>
+                    </div>
+                    <div>
+                      <strong>{independent}</strong>
+                      <span>Solved without hints</span>
+                    </div>
+                    <div>
+                      <strong>
+                        {lesson.attempts.filter((a) => !a.correct).length}
+                      </strong>
+                      <span>Chances to rethink</span>
+                    </div>
+                  </div>
+                  <p className="summary-note">
+                    This is practice progress, not a validated mastery score.
+                  </p>
+                  <button className="primary-button" onClick={restart}>
+                    <RotateCcw size={16} /> Practice again
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="problem-heading">
+                    <span className="skill-chip">{p.skill}</span>
+                    <h2 id="board-title">Which fraction is larger?</h2>
+                    <p>
+                      Look at the shaded parts. Remember, both wholes are the
+                      same size.
+                    </p>
+                  </div>
+                  <div className={`fraction-stage ${representation}`}>
+                    <div className="fraction-side left-side">
+                      <span className="fraction-label">FRACTION A</span>
+                      <Diagram
+                        value={p.left}
+                        mode={representation}
+                        label="Fraction A"
+                      />
+                    </div>
+                    <span className="comparison-sign">?</span>
+                    <div className="fraction-side right-side">
+                      <span className="fraction-label">FRACTION B</span>
+                      <Diagram
+                        value={p.right}
+                        mode={representation}
+                        label="Fraction B"
+                      />
+                    </div>
+                  </div>
+                  <div className="answer-prompt">I think the answer is…</div>
+                  <div className="answer-options">
+                    {(["left", "equal", "right"] as Answer[]).map((a, i) => (
+                      <button
+                        key={a}
+                        onClick={() => answer(a)}
+                        disabled={solved}
+                        className={`answer-button ${feedback?.correct && compare(p.left, p.right) === a ? "correct" : ""}`}
+                      >
+                        <span className="answer-shortcut" aria-hidden="true">
+                          {["A", "=", "B"][i]}
+                        </span>
+                        {["Fraction A", "They’re equal", "Fraction B"][i]}
+                        {feedback?.correct &&
+                          compare(p.left, p.right) === a && <Check size={15} />}
+                      </button>
+                    ))}
+                  </div>
+                  <div
+                    className={`feedback ${feedback?.correct ? "positive" : ""}`}
+                    role="status"
+                  >
+                    {feedback ? (
+                      <>
+                        <span>
+                          {feedback.correct ? (
+                            <CheckCircle2 size={18} />
+                          ) : (
+                            <Lightbulb size={18} />
+                          )}
+                        </span>
+                        <p>{feedback.text}</p>
+                      </>
+                    ) : (
+                      <>
+                        <CircleHelp size={17} />
+                        <p>
+                          There’s no rush. You can also say “left”, “right”, or
+                          “equal”.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                  <div className="board-toolbar">
+                    <div
+                      className="representation-tabs"
+                      aria-label="Diagram style"
+                    >
+                      <button
+                        aria-pressed={representation === "bars"}
+                        onClick={() => setRepresentation("bars")}
+                      >
+                        <span className="bars-icon" /> Bars
+                      </button>
+                      <button
+                        aria-pressed={representation === "circles"}
+                        onClick={() => setRepresentation("circles")}
+                      >
+                        <span className="circle-icon" /> Circles
+                      </button>
+                    </div>
+                    {solved ? (
+                      <button
+                        className="primary-button small"
+                        onClick={advance}
+                      >
+                        {lesson.index === problems.length - 1
+                          ? "See my progress"
+                          : "Next question"}
+                        <ArrowRight size={15} />
+                      </button>
+                    ) : (
+                      <button className="hint-button" onClick={giveHint}>
+                        <Lightbulb size={15} /> Give me a hint
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </section>
+            <aside className="tutor-column">
+              <section className="tutor-card">
+                <div className="tutor-card-top">
+                  <span>
+                    <span className="tutor-status-dot" /> YOUR TUTOR
+                  </span>
+                  <button
+                    className="icon-button"
+                    aria-label="Tutor options"
+                    onClick={() => setSettings(true)}
+                  >
+                    <MoreHorizontal size={19} />
+                  </button>
+                </div>
+                <div className="avatar-stage">
+                  {avatarOn ? (
+                    <Suspense
+                      fallback={
+                        <div className="avatar-off">
+                          <span>Getting Milo ready…</span>
+                        </div>
+                      }
+                    >
+                      <Avatar
+                        mood={
+                          voice.listening
+                            ? "listening"
+                            : voice.speaking
+                              ? "speaking"
+                              : feedback?.correct
+                                ? "encouraging"
+                                : "ready"
+                        }
+                        reduced={reduced}
+                      />
+                    </Suspense>
+                  ) : (
+                    <div className="avatar-off">
+                      <Shapes size={40} />
+                      <span>Avatar is off</span>
+                    </div>
+                  )}
+                  <div className="avatar-decoration one" />
+                  <div className="avatar-decoration two" />
+                </div>
+                <div className="tutor-identity">
+                  <h2>
+                    Meet Milo <span>✳</span>
+                  </h2>
+                  <p>A patient guide. A fresh perspective.</p>
+                </div>
+                <div
+                  className={`speaking-state ${voice.speaking ? "active" : ""}`}
+                >
+                  <span className="voice-wave">
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  {voice.listening
+                    ? "Listening to you"
+                    : voice.speaking
+                      ? "Talking it through"
+                      : "Here when you’re ready"}
+                </div>
+                <div className="tutor-caption">
+                  <span>MILO</span>
+                  <p>{latest}</p>
+                </div>
+                <button
+                  className="repeat-button"
+                  disabled={lesson.ended}
+                  onClick={() => {
+                    if (!voice.enabled) voice.toggle();
+                    voice.say(latest);
+                  }}
+                >
+                  <Volume2 size={15} /> Hear this explanation
+                </button>
+              </section>
+              <div className="thought-card">
+                <span className="thought-icon">
+                  <Lightbulb size={18} />
+                </span>
+                <div>
+                  <h3>Understanding beats guessing.</h3>
+                  <p>
+                    Try explaining why you chose your answer. A good question is
+                    a great start.
+                  </p>
+                </div>
+              </div>
+              <div className="prototype-note">
+                <FlaskConical size={15} />
+                <p>
+                  Local lesson engine · browser voice
+                  <br />
+                  AI conversation & precise lip-sync are planned.
+                </p>
+              </div>
+            </aside>
+          </div>
+          <section className="composer-panel" aria-label="Talk to your tutor">
+            <div className="composer-heading">
+              <span>
+                <MessageSquare size={16} /> Think out loud. I’m here to help.
+              </span>
+              <button
+                onClick={() => setTranscript(!transcript)}
+                aria-expanded={transcript}
+              >
+                {transcript ? "Hide conversation" : "View conversation"}
+              </button>
+            </div>
+            {transcript && (
+              <div className="transcript" role="log" aria-label="Conversation">
+                {messages.map((m, i) => (
+                  <div key={i} className={m.role}>
+                    <strong>{m.role === "tutor" ? "Milo" : "You"}</strong>
+                    <p>{m.text}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (input.trim()) {
+                  handleText(input.trim());
+                  setInput("");
+                }
+              }}
+            >
+              <button
+                type="button"
+                className={`mic-button ${voice.listening ? "listening" : ""}`}
+                aria-label={
+                  voice.listening ? "Stop listening" : "Use microphone"
+                }
+                onClick={mic}
+                disabled={lesson.ended}
+              >
+                {voice.listening ? <MicOff size={20} /> : <Mic size={20} />}
+              </button>
+              <input
+                aria-label="Message your tutor"
+                placeholder={
+                  lesson.ended
+                    ? "Lesson complete. Practice again to keep going."
+                    : "Type “left”, “equal”, “hint”, or “show circles”…"
+                }
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                disabled={lesson.ended}
+                maxLength={500}
+              />
+              <button
+                className="send-button"
+                type="submit"
+                aria-label="Send message"
+                disabled={!input.trim() || lesson.ended}
+              >
+                <Send size={17} />
+              </button>
+            </form>
+            <div className="composer-footer">
+              <span>Voice is optional. Your pace is what matters.</span>
+              <div>
+                {voice.speaking && (
+                  <button onClick={voice.stopSpeech}>
+                    <Square size={12} /> Stop speaking
+                  </button>
+                )}
+                <button onClick={voice.toggle} aria-pressed={voice.enabled}>
+                  {voice.enabled ? (
+                    <Volume2 size={14} />
+                  ) : (
+                    <VolumeX size={14} />
+                  )}{" "}
+                  Voice {voice.enabled ? "on" : "off"}
+                </button>
+              </div>
+            </div>
+            {voice.notice && (
+              <p className="voice-notice" role="status">
+                {voice.notice}
+              </p>
+            )}
+          </section>
+          <footer className="workspace-footer">
+            <span>Made for the moment things start to make sense.</span>
+            <span>Open source. Open possibilities.</span>
+          </footer>
+        </div>
+      </main>
+      {settings && (
+        <div className="modal-backdrop" onClick={() => setSettings(false)}>
+          <section
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="settings-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              className="modal-close icon-button"
+              aria-label="Close settings"
+              onClick={() => setSettings(false)}
+            >
+              <X size={19} />
+            </button>
+            <span className="eyebrow">YOUR STUDIO</span>
+            <h2 id="settings-title">A little more comfortable.</h2>
+            <label className="setting-row">
+              Show expressive avatar
+              <input
+                type="checkbox"
+                checked={avatarOn}
+                onChange={(e) => setAvatarOn(e.target.checked)}
+              />
+            </label>
+            <label className="setting-row">
+              Voice explanations
+              <input
+                type="checkbox"
+                checked={voice.enabled}
+                onChange={voice.toggle}
+              />
+            </label>
+            <p>
+              This prototype uses a local, rule-based lesson. The 3D character’s
+              mouth animation follows speech state, not exact phonemes. Browser
+              speech availability varies.
+            </p>
+            <button
+              className="secondary-button"
+              onClick={() => {
+                restart();
+                setSettings(false);
+              }}
+            >
+              Reset local progress
+            </button>
+          </section>
+        </div>
+      )}
+      {micConsent && (
+        <div className="modal-backdrop">
+          <section
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mic-title"
+          >
+            <Mic size={28} />
+            <h2 id="mic-title">Talk it through.</h2>
+            <p>
+              Your browser may send microphone audio to its speech-recognition
+              provider. This app does not record or store audio. You can always
+              type instead.
+            </p>
+            <div className="modal-actions">
+              <button
+                className="secondary-button"
+                onClick={() => setMicConsent(false)}
+              >
+                Keep typing
+              </button>
+              <button
+                className="primary-button"
+                onClick={() => {
+                  setConsented(true);
+                  setMicConsent(false);
+                  voice.listen();
+                }}
+              >
+                Use browser microphone
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

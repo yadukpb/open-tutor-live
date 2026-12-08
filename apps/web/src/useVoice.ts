@@ -1,0 +1,170 @@
+import { useEffect, useRef, useState } from "react";
+interface Recognition {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult:
+    | ((event: {
+        results: {
+          length: number;
+          [key: number]: {
+            isFinal: boolean;
+            [key: number]: { transcript: string };
+          };
+        };
+      }) => void)
+    | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+  abort(): void;
+}
+type SpeechWindow = Window & {
+  SpeechRecognition?: new () => Recognition;
+  webkitSpeechRecognition?: new () => Recognition;
+};
+export function useVoice(onInput: (text: string) => void) {
+  const [enabled, setEnabled] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [notice, setNotice] = useState("");
+  const generation = useRef(0);
+  const recognizer = useRef<Recognition | null>(null);
+  const callback = useRef(onInput);
+  callback.current = onInput;
+  const recognitionToken = useRef(0);
+  const voiceEnabled = useRef(enabled);
+  voiceEnabled.current = enabled;
+  const available =
+    typeof window !== "undefined" &&
+    Boolean(
+      (window as SpeechWindow).SpeechRecognition ||
+      (window as SpeechWindow).webkitSpeechRecognition,
+    );
+  const stopSpeech = () => {
+    ++generation.current;
+    window.speechSynthesis?.cancel();
+    setSpeaking(false);
+  };
+  const stopListening = () => {
+    ++recognitionToken.current;
+    const r = recognizer.current;
+    recognizer.current = null;
+    r?.abort();
+    setListening(false);
+  };
+  const stop = () => {
+    stopSpeech();
+    stopListening();
+  };
+  const say = (text: string) => {
+    stopSpeech();
+    if (!voiceEnabled.current) return;
+    if (!window.speechSynthesis) {
+      setNotice(
+        "Speech output is unavailable. You can keep learning with text.",
+      );
+      return;
+    }
+    const token = generation.current;
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.96;
+    u.lang = "en-US";
+    u.onstart = () => {
+      if (token === generation.current) setSpeaking(true);
+    };
+    u.onend = () => {
+      if (token === generation.current) setSpeaking(false);
+    };
+    u.onerror = () => {
+      if (token === generation.current) {
+        setSpeaking(false);
+        setNotice(
+          "Voice playback stopped. The explanation is available in text.",
+        );
+      }
+    };
+    window.speechSynthesis.speak(u);
+  };
+  const listen = () => {
+    if (listening) {
+      stopListening();
+      return;
+    }
+    stopSpeech();
+    const Constructor =
+      (window as SpeechWindow).SpeechRecognition ||
+      (window as SpeechWindow).webkitSpeechRecognition;
+    if (!Constructor) {
+      setNotice(
+        "Speech recognition is unavailable in this browser. Type your answer instead.",
+      );
+      return;
+    }
+    const token = ++recognitionToken.current;
+    const r = new Constructor();
+    recognizer.current = r;
+    r.lang = "en-US";
+    r.interimResults = false;
+    r.continuous = false;
+    r.onresult = (e) => {
+      if (token !== recognitionToken.current) return;
+      const text = e.results[0]?.[0]?.transcript;
+      if (text) {
+        stopListening();
+        callback.current(text);
+      }
+    };
+    r.onend = () => {
+      if (token === recognitionToken.current) {
+        setListening(false);
+        recognizer.current = null;
+      }
+    };
+    r.onerror = (e) => {
+      if (token !== recognitionToken.current) return;
+      setNotice(
+        e.error === "not-allowed"
+          ? "Microphone access was denied. Allow it in browser settings or type instead."
+          : `Could not hear your answer (${e.error}). Try again or type instead.`,
+      );
+      stopListening();
+    };
+    try {
+      r.start();
+      setListening(true);
+      setNotice("Listening. Say “left”, “right”, or “equal”.");
+    } catch {
+      stopListening();
+      setNotice("Could not start the microphone. Please type instead.");
+    }
+  };
+  const toggle = () => {
+    if (enabled) stopSpeech();
+    voiceEnabled.current = !enabled;
+    setEnabled(!enabled);
+  };
+  useEffect(
+    () => () => {
+      ++generation.current;
+      ++recognitionToken.current;
+      recognizer.current?.abort();
+      window.speechSynthesis?.cancel();
+    },
+    [],
+  );
+  return {
+    enabled,
+    speaking,
+    listening,
+    notice,
+    available,
+    say,
+    stop,
+    stopSpeech,
+    listen,
+    toggle,
+    setNotice,
+  };
+}

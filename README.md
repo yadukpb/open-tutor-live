@@ -2,7 +2,7 @@
 
 An open-source real-time tutor that listens, speaks, draws, and reacts through an expressive avatar. Built around a shared whiteboard, an explicit learner model, and measurable conversation latency.
 
-**Status: planning. No application, live demo, benchmark results, or learning-outcome claims exist yet.**
+**Status: first interactive prototype implemented.** Local fractions practice, an original procedural 3D tutor, and optional browser speech work without project API keys. Hosted AI conversation, precise lip-sync, and low-latency benchmark results are not implemented. See [current status](docs/STATUS.md).
 
 ## The experience
 
@@ -29,6 +29,8 @@ Open-source application code does not mean free or open-weight model services. H
 4. [Latency and evaluation methodology](docs/EVALUATION.md)
 5. [Implementation milestones](docs/ROADMAP.md)
 6. [Research and dependency decisions](docs/RESEARCH.md)
+7. [Detailed implementation specifications](docs/specs/README.md)
+8. [Implementation status and limitations](docs/STATUS.md)
 
 ## Proposed stack
 
@@ -38,8 +40,35 @@ React + TypeScript + Vite; Three.js/TalkingHead candidate avatar; Python async s
 
 For warm, simple tutoring turns on a declared reference setup: median speech-end to meaningful audible reply below 700 ms; p95 below 1.2 s; p95 interruption-stop below 200 ms. These are stretch goals to validate, not guaranteed requirements for every reasoning-heavy turn. Publish actual results and failures.
 
-## Development
+## Run locally
 
-There is no install or run command yet. Begin with milestone M0; do not create a large framework scaffold before resolving the audio/avatar integration risk.
+Requires Node.js 22.12+ (tested on 22.13).
+
+```sh
+npm ci
+npm run dev
+```
+
+Open http://127.0.0.1:4317/. No API keys needed. Choose Fraction A/B/equal, ask for a hint, switch bars/circles, or type a supported command. Voice explanations use browser synthesis. Optional microphone recognition depends on browser support and may send audio to its vendor; the app prompts before use and does not store recordings.
+
+```sh
+npm run build
+npm test
+```
+
+For browser tests, install Chromium once:
+
+```sh
+npx playwright install chromium
+npm run test:browser
+```
+
+Or use an existing Chrome installation: `CHROME_PATH=/usr/bin/google-chrome npm run test:browser`. The test runner starts the preview server if needed. Tests cover a full lesson, saved progress, diagrams, responsive layouts, dialog focus, stale speech callbacks, and unavailable microphone recognition. Automated mocks do not prove real-device audio quality.
+
+Production static output is `apps/web/dist`. The prototype intentionally has no backend. Progress is stored on the current device; reset it in Settings.
+
+## What comes next
+
+The [roadmap](docs/ROADMAP.md) keeps the hosted voice/playback feasibility milestone open. The browser prototype is not a substitute for measuring a real STT/LLM/TTS pipeline. Next: authoritative audio clock, streaming provider adapter, timed visemes, and cancellation across audio and board events.
 
 Code contributed to this repository is MIT licensed. External model weights, voices, avatar meshes, animation assets, and services retain their separate licenses and terms.
