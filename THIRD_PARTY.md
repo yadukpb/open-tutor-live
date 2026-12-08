@@ -10,3 +10,5 @@ The application code is MIT licensed. Dependencies retain their own licenses; in
 Asha's four portrait frames in `apps/web/public/asha/` were generated with the built-in image generation tool from a prompt for an original fictional adult tutor. They are not Nuance Labs' Nora, a real person's likeness, live video, or a cloned voice. `apps/web/src/Avatar.tsx` switches these frames based on tutor state; it does not run a video model. Browser speech synthesis and recognition are browser/platform services; their availability, data processing, and voices are not covered by this repository's license.
 
 TalkingHead, LiveKit, Audio2Face, hosted LLMs, and hosted STT/TTS are research candidates, not bundled integrations in this first slice. Check licenses and model/service terms when adding them.
+
+The optional live-video client is compatible with external [avatar-service](https://github.com/stone-shi-org/avatar-service). That renderer and its model weights are not bundled. Review its Apache-2.0 code license and its noted InsightFace detector-weight restriction before commercial use.

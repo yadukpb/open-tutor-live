@@ -42,6 +42,7 @@ import {
   type Representation,
 } from "./engine";
 import { useVoice } from "./useVoice";
+import { useLiveAvatar } from "./useLiveAvatar";
 interface Message {
   role: "tutor" | "learner";
   text: string;
@@ -133,6 +134,9 @@ export function App() {
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   const voice = useVoice(handleText);
+  const live = useLiveAvatar();
+  const liveActive = live.status === "connecting" || live.status === "connected";
+  const tutorSpeaking = voice.speaking || live.speaking;
   const p = problems[lesson.index];
   const solved = lesson.solved.includes(p.id);
   const latest =
@@ -143,6 +147,9 @@ export function App() {
     media.addEventListener("change", listener);
     return () => media.removeEventListener("change", listener);
   }, []);
+  useEffect(() => {
+    if (live.status === "connected") live.setListening(voice.listening);
+  }, [live.status, live.setListening, voice.listening]);
   useEffect(() => {
     if (pending.current) return;
     try {
@@ -191,11 +198,20 @@ export function App() {
   }, [settings, micConsent]);
   function respond(text: string) {
     setMessages((m) => [...m, { role: "tutor", text }]);
-    voice.say(text);
+    if (live.status === "connected") {
+      if (voice.enabled) void live.say(text);
+    } else {
+      voice.say(text);
+    }
+  }
+  function stopOutput() {
+    if (live.status === "connected") voice.stopSpeech();
+    else voice.stop();
+    void live.stop();
   }
   function answer(value: Answer) {
     if (lesson.ended || solved) return;
-    voice.stop();
+    stopOutput();
     const result = submit(lesson, value);
     setLesson(result.lesson);
     setFeedback({ text: result.message, correct: result.correct });
@@ -224,7 +240,7 @@ export function App() {
   }
   function handleText(text: string) {
     if (lesson.ended) return;
-    voice.stop();
+    stopOutput();
     const value = parseAnswer(text);
     if (value) {
       answer(value);
@@ -257,7 +273,7 @@ export function App() {
     );
   }
   function advance() {
-    voice.stop();
+    stopOutput();
     const updated = next(lesson);
     setLesson(updated);
     setFeedback(null);
@@ -269,7 +285,8 @@ export function App() {
     }
   }
   function restart() {
-    voice.stop();
+    stopOutput();
+    voice.stopListening();
     pending.current = false;
     setSaved(null);
     setLesson(newLesson());
@@ -279,7 +296,8 @@ export function App() {
     setInput("");
   }
   function end() {
-    voice.stop();
+    stopOutput();
+    voice.stopListening();
     setLesson((l) => ({ ...l, ended: true }));
   }
   function resume() {
@@ -306,7 +324,10 @@ export function App() {
       setMicConsent(true);
       return;
     }
-    voice.listen();
+    if (live.status === "connected") {
+      void live.stop();
+      voice.listenContinuous();
+    } else voice.listen();
   }
   const independent = lesson.attempts.filter(
     (a) => a.correct && a.hintsSeen === 0,
@@ -613,27 +634,37 @@ export function App() {
                 </div>
                 <div className="avatar-stage">
                   {avatarOn ? (
-                    <Suspense
-                      fallback={
-                        <div className="avatar-off">
-                          <span>Getting Asha ready…</span>
-                        </div>
-                      }
-                    >
-                      <Avatar
-                        mood={
-                          voice.listening
-                            ? "listening"
-                            : voice.speaking
-                              ? "speaking"
-                              : feedback?.correct
-                                ? "encouraging"
-                                : "ready"
-                        }
-                        reduced={reduced}
-                        mouthCue={voice.mouthCue}
-                      />
-                    </Suspense>
+                    liveActive ? (
+                      <div className="live-avatar-stage">
+                        <video
+                          ref={live.bindVideo}
+                          autoPlay
+                          playsInline
+                          aria-label="Live video of Asha, the AI tutor"
+                          onClick={(event) => void event.currentTarget.play()}
+                        />
+                        {!live.hasVideo && (
+                          <span className="live-avatar-loading">Connecting live video…</span>
+                        )}
+                        <span className="live-avatar-label">LIVE AI VIDEO</span>
+                      </div>
+                    ) : (
+                      <Suspense fallback={<div className="avatar-off"><span>Getting Asha ready…</span></div>}>
+                        <Avatar
+                          mood={
+                            voice.listening
+                              ? "listening"
+                              : voice.speaking
+                                ? "speaking"
+                                : feedback?.correct
+                                  ? "encouraging"
+                                  : "ready"
+                          }
+                          reduced={reduced}
+                          mouthCue={voice.mouthCue}
+                        />
+                      </Suspense>
+                    )
                   ) : (
                     <div className="avatar-off">
                       <Shapes size={40} />
@@ -650,7 +681,7 @@ export function App() {
                   <p>A patient guide. A fresh perspective.</p>
                 </div>
                 <div
-                  className={`speaking-state ${voice.speaking ? "active" : ""}`}
+                  className={`speaking-state ${tutorSpeaking ? "active" : ""}`}
                 >
                   <span className="voice-wave">
                     <i />
@@ -661,7 +692,7 @@ export function App() {
                   </span>
                   {voice.listening
                     ? "Listening to you"
-                    : voice.speaking
+                    : tutorSpeaking
                       ? "Talking it through"
                       : "Here when you’re ready"}
                 </div>
@@ -674,11 +705,33 @@ export function App() {
                   disabled={lesson.ended}
                   onClick={() => {
                     if (!voice.enabled) voice.toggle();
-                    voice.say(latest);
+                    if (live.status === "connected") void live.say(latest);
+                    else voice.say(latest);
                   }}
                 >
                   <Volume2 size={15} /> Hear this explanation
                 </button>
+                {live.configured ? (
+                  <button
+                    className="live-connect-button"
+                    type="button"
+                    onClick={() => {
+                      if (liveActive) {
+                        voice.stopListening();
+                        void live.disconnect();
+                      }
+                      else {
+                        if (!voice.enabled) voice.toggle();
+                        void live.connect();
+                      }
+                    }}
+                  >
+                    {liveActive ? "End live video" : "Start live video"}
+                  </button>
+                ) : (
+                  <p className="live-unavailable">Live video needs an avatar server.</p>
+                )}
+                {live.error && <p className="live-error" role="status">{live.error}</p>}
               </section>
               <div className="thought-card">
                 <span className="thought-icon">
@@ -695,9 +748,11 @@ export function App() {
               <div className="prototype-note">
                 <FlaskConical size={15} />
                 <p>
-                  Local lesson engine · browser voice
+                  Local lesson engine · {live.status === "connected" ? "live avatar video" : "browser voice"}
                   <br />
-                  AI conversation & precise lip-sync are planned.
+                  {live.status === "connected"
+                    ? "Speech and face stream together; open-ended AI is planned."
+                    : "AI conversation & precise lip-sync need a live service."}
                 </p>
               </div>
             </aside>
@@ -737,7 +792,11 @@ export function App() {
                 type="button"
                 className={`mic-button ${voice.listening ? "listening" : ""}`}
                 aria-label={
-                  voice.listening ? "Stop listening" : "Use microphone"
+                  voice.listening
+                    ? "Stop listening"
+                    : live.status === "connected"
+                      ? "Start live talk"
+                      : "Use microphone"
                 }
                 onClick={mic}
                 disabled={lesson.ended}
@@ -768,12 +827,15 @@ export function App() {
             <div className="composer-footer">
               <span>Voice is optional. Your pace is what matters.</span>
               <div>
-                {voice.speaking && (
-                  <button onClick={voice.stopSpeech}>
+                {tutorSpeaking && (
+                  <button onClick={() => { voice.stopSpeech(); void live.stop(); }}>
                     <Square size={12} /> Stop speaking
                   </button>
                 )}
-                <button onClick={voice.toggle} aria-pressed={voice.enabled}>
+                <button onClick={() => {
+                  if (voice.enabled) void live.stop();
+                  voice.toggle();
+                }} aria-pressed={voice.enabled}>
                   {voice.enabled ? (
                     <Volume2 size={14} />
                   ) : (
@@ -818,7 +880,13 @@ export function App() {
               <input
                 type="checkbox"
                 checked={avatarOn}
-                onChange={(e) => setAvatarOn(e.target.checked)}
+                onChange={(e) => {
+                  setAvatarOn(e.target.checked);
+                  if (!e.target.checked) {
+                    voice.stopListening();
+                    void live.disconnect();
+                  }
+                }}
               />
             </label>
             <label className="setting-row">
@@ -826,13 +894,17 @@ export function App() {
               <input
                 type="checkbox"
                 checked={voice.enabled}
-                onChange={voice.toggle}
+                onChange={() => {
+                  if (voice.enabled) void live.stop();
+                  voice.toggle();
+                }}
               />
             </label>
             <p>
-              This prototype uses a local, rule-based lesson. The 3D character’s
-              mouth animation follows speech state, not exact phonemes. Browser
-              speech availability varies.
+              This prototype uses a local, rule-based lesson. With a connected
+              avatar service, speech and facial video arrive together over WebRTC.
+              Otherwise, the portrait is a still-frame preview and browser speech
+              availability varies.
             </p>
             <button
               className="secondary-button"
@@ -859,7 +931,7 @@ export function App() {
             <p>
               Your browser may send microphone audio to its speech-recognition
               provider. This app does not record or store audio. You can always
-              type instead.
+              type instead. {live.status === "connected" && "In live video mode, the microphone stays on until you stop it. Headphones help prevent echo."}
             </p>
             <div className="modal-actions">
               <button
@@ -873,7 +945,8 @@ export function App() {
                 onClick={() => {
                   setConsented(true);
                   setMicConsent(false);
-                  voice.listen();
+                  if (live.status === "connected") voice.listenContinuous();
+                  else voice.listen();
                 }}
               >
                 Use browser microphone

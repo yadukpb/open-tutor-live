@@ -4,10 +4,11 @@
 
 - React/TypeScript/Vite learning studio with responsive layouts and accessible text controls.
 - Original photorealistic portrait preview for Asha, with ready/listening/encouraging/speaking frames, subtle breathing motion, avatar-off fallback, and reduced-motion support. It uses pre-generated stills rather than a live video model; speech mouth motion is approximate.
+- Optional browser WebRTC client for an external Ditto avatar-service: live audio/video track, lesson speech commands, listening states, interruption commands, and continuous browser recognition while connected. No GPU service is configured in this workspace, so a real rendered call has not been verified here.
 - Five fraction exercises, exact integer grading, progressive hints, solved-state locking, explicit progression, and session summary.
 - Equal-whole fraction bars and circles; diagram style changes preserve the exercise.
 - Text commands: left/right/equal, hint/help, repeat, show bars/circles. Unknown requests receive an explicit capability explanation.
-- Optional browser speech synthesis and one-shot microphone recognition, with disclosure before capture and typed fallback. Hearing an explanation enables voice output.
+- Optional browser speech synthesis and one-shot microphone recognition in fallback mode; continuous browser recognition in connected live-video mode, with disclosure before capture and typed fallback.
 - Generation-token cancellation for browser speech and request tokens for recognition. Unit-tested presentation gate is a foundation for future timed events, not an implemented streaming protocol.
 - Validated device-local saved progress with explicit continue/start fresh, no raw audio storage.
 - Settings dialogs with focus containment, Escape closing, and return focus.
@@ -15,15 +16,15 @@
 
 ## Validation performed locally
 
-All six core test groups and all four saved browser tests passed. Production typecheck/build passed. Browser QA completed an entire five-question lesson, wrong-answer retry, reload/continue, circles/text commands, transcript, and avatar toggle. Screenshots were visually inspected. No page errors or horizontal overflow at 320, 390, 768, 1024, and 1440px.
+All six core test groups and all four baseline browser tests passed. A separate mocked browser test passed for WebRTC signaling, live speech commands, continuous recognition, interruption, and disconnect. Production typecheck/build passed. Browser QA completed an entire five-question lesson, wrong-answer retry, reload/continue, circles/text commands, transcript, and avatar toggle. Screenshots were visually inspected. No page errors or horizontal overflow at 320, 390, 768, 1024, and 1440px.
 
 The repository also includes executable browser cases for cancelled speech callback suppression, unsupported-recognition fallback, dialog focus, and responsive flows. These cases passed locally using system Chrome; remote CI has not yet been verified.
 
 ## Not implemented / not proven
 
 - No hosted LLM, real streaming STT/TTS provider chain, Python session server, LiveKit room, or paid provider integration.
-- No generated live avatar video, phoneme-timed lip-sync, or unified audio/board/face playback timeline. Browser word-boundary events and still-frame mouth changes are approximate and may be absent.
-- No automatic full-duplex barge-in: microphone is explicit one-shot recognition.
+- No bundled live avatar renderer or verified GPU stream in this workspace. The optional external service streams its own synced face and speech; browser fallback still uses approximate word-boundary events and still-frame mouth changes. There is no unified audio/board/face playback timeline for the whole tutor.
+- No proven full-duplex speech model or reliable subword barge-in: live mode uses continuous browser recognition, while the no-service fallback is explicit one-shot recognition.
 - No measured ultra-low-latency result. Browser speech start/end callbacks are state hints, not audio-output latency measurements.
 - No BKT adaptation, 30-item reviewed content bank, handwriting interpretation, or validated learning benefit.
 - No real-device manual microphone/voice quality verification yet; automated voice tests mock browser callbacks.

@@ -3,15 +3,22 @@ export default defineConfig({
   testDir: "./tests/browser",
   fullyParallel: false,
   use: {
-    baseURL: "http://127.0.0.1:4317",
+    baseURL: process.env.LIVE_ADAPTER_TEST
+      ? "http://127.0.0.1:4320"
+      : "http://127.0.0.1:4317",
     headless: true,
     launchOptions: process.env.CHROME_PATH
       ? { executablePath: process.env.CHROME_PATH }
       : {},
   },
   webServer: {
-    command: "npm run dev",
-    url: "http://127.0.0.1:4317",
-    reuseExistingServer: !process.env.CI,
+    command: process.env.LIVE_ADAPTER_TEST ? "npm run dev -- --port 4320" : "npm run dev",
+    url: process.env.LIVE_ADAPTER_TEST
+      ? "http://127.0.0.1:4320"
+      : "http://127.0.0.1:4317",
+    reuseExistingServer: !process.env.CI && !process.env.LIVE_ADAPTER_TEST,
+    env: process.env.LIVE_ADAPTER_TEST
+      ? { VITE_AVATAR_BASE_URL: "http://avatar.test", VITE_AVATAR_ID: "asha" }
+      : undefined,
   },
 });

@@ -712,6 +712,50 @@ h1 {
 .portrait-avatar.reduced .portrait-avatar-base {
   animation: none;
 }
+.live-avatar-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #172320;
+  color: white;
+}
+.live-avatar-stage video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.live-avatar-label,
+.live-avatar-loading {
+  position: absolute;
+  z-index: 2;
+  left: 12px;
+  border-radius: 5px;
+  background: rgb(12 25 22 / 78%);
+  padding: 5px 8px;
+  font-size: 10px;
+}
+.live-avatar-label { bottom: 10px; letter-spacing: .05em; }
+.live-avatar-loading { top: 50%; transform: translateY(-50%); }
+.live-connect-button {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 11px;
+  border-radius: 7px;
+  color: white;
+  background: var(--teal);
+  font-size: 13px;
+}
+.live-connect-button:hover { background: #174944; }
+.live-unavailable,
+.live-error {
+  margin-top: 10px;
+  color: #687d75;
+  font-size: 11px;
+  text-align: center;
+}
+.live-error { color: #a85143; }
 @keyframes portrait-breathe {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.018) translateY(1px); }

@@ -6,6 +6,7 @@ interface Recognition {
   continuous: boolean;
   onresult:
     | ((event: {
+        resultIndex?: number;
         results: {
           length: number;
           [key: number]: {
@@ -36,6 +37,7 @@ export function useVoice(onInput: (text: string) => void) {
   const callback = useRef(onInput);
   callback.current = onInput;
   const recognitionToken = useRef(0);
+  const continuousMode = useRef(false);
   const voiceEnabled = useRef(enabled);
   voiceEnabled.current = enabled;
   const available =
@@ -52,6 +54,7 @@ export function useVoice(onInput: (text: string) => void) {
   };
   const stopListening = () => {
     ++recognitionToken.current;
+    continuousMode.current = false;
     const r = recognizer.current;
     recognizer.current = null;
     r?.abort();
@@ -109,7 +112,7 @@ export function useVoice(onInput: (text: string) => void) {
     };
     window.speechSynthesis.speak(u);
   };
-  const listen = () => {
+  const startListening = (continuous: boolean) => {
     if (listening) {
       stopListening();
       return;
@@ -125,23 +128,39 @@ export function useVoice(onInput: (text: string) => void) {
       return;
     }
     const token = ++recognitionToken.current;
+    continuousMode.current = continuous;
     const r = new Constructor();
     recognizer.current = r;
     r.lang = "en-US";
     r.interimResults = false;
-    r.continuous = false;
+    r.continuous = continuous;
     r.onresult = (e) => {
       if (token !== recognitionToken.current) return;
-      const text = e.results[0]?.[0]?.transcript;
-      if (text) {
-        stopListening();
-        callback.current(text);
+      for (let index = e.resultIndex ?? 0; index < e.results.length; index++) {
+        const result = e.results[index];
+        if (!result?.isFinal) continue;
+        const text = result[0]?.transcript?.trim();
+        if (text) {
+          if (!continuous) stopListening();
+          callback.current(text);
+        }
       }
     };
     r.onend = () => {
       if (token === recognitionToken.current) {
-        setListening(false);
-        recognizer.current = null;
+        if (continuousMode.current) {
+          window.setTimeout(() => {
+            if (token !== recognitionToken.current) return;
+            try { r.start(); }
+            catch {
+              stopListening();
+              setNotice("Live microphone stopped. Tap it to try again.");
+            }
+          }, 250);
+        } else {
+          setListening(false);
+          recognizer.current = null;
+        }
       }
     };
     r.onerror = (e) => {
@@ -156,12 +175,16 @@ export function useVoice(onInput: (text: string) => void) {
     try {
       r.start();
       setListening(true);
-      setNotice("Listening. Say “left”, “right”, or “equal”.");
+      setNotice(continuous
+        ? "Live microphone is on. Speak naturally; headphones help prevent echo."
+        : "Listening. Say “left”, “right”, or “equal”.");
     } catch {
       stopListening();
       setNotice("Could not start the microphone. Please type instead.");
     }
   };
+  const listen = () => startListening(false);
+  const listenContinuous = () => startListening(true);
   const toggle = () => {
     if (enabled) stopSpeech();
     voiceEnabled.current = !enabled;
@@ -187,6 +210,8 @@ export function useVoice(onInput: (text: string) => void) {
     stop,
     stopSpeech,
     listen,
+    listenContinuous,
+    stopListening,
     toggle,
     setNotice,
   };

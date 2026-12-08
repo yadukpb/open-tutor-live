@@ -2,7 +2,7 @@
 
 An open-source real-time tutor that listens, speaks, draws, and reacts through an expressive avatar. Built around a shared whiteboard, an explicit learner model, and measurable conversation latency.
 
-**Status: first interactive prototype implemented.** Local fractions practice, an original photorealistic portrait preview, and optional browser speech work without project API keys. The portrait frames are not live generated video or precise lip-sync. Hosted AI conversation and low-latency benchmark results are not implemented. See [current status](docs/STATUS.md).
+**Status: interactive prototype plus optional live video client.** Local fractions practice and browser voice run without project API keys. A WebRTC integration can stream generated speech and facial video from a separately hosted GPU avatar service; without it, Asha's portrait frames are a preview. Hosted AI conversation and independently measured low-latency results are not implemented. See [live avatar setup](docs/LIVE-AVATAR.md) and [current status](docs/STATUS.md).
 
 ## The experience
 
@@ -14,7 +14,7 @@ Expressions communicate the tutor's own interaction state: listening, explaining
 
 - One English fractions module: part–whole relationships, equivalence, and comparison.
 - Browser voice conversation with interruption handling and text fallback.
-- Original/licensed 3D avatar rendered locally, with streaming lip-sync.
+- Original or licensed photorealistic avatar streamed live with speech and listening motion.
 - Structured, validated fraction diagrams and learner interactions.
 - Explicit skill state, exact answer checks, and a bounded hint policy.
 - Reproducible tests for interruptions, stale events, mathematical correctness, and timing.

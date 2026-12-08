@@ -4,7 +4,7 @@ Planning estimate: 5–7 focused engineering weeks for a credible demo, continge
 
 ## M0 — Technical feasibility (3–4 days)
 
-- [ ] Select a permissively usable original/licensed avatar with required morph targets; record provenance.
+- [x] Create an original fictional avatar portrait and record provenance; verify the selected live renderer's model and detector terms before deployment.
 - [ ] Spike a photorealistic talking-head renderer using a licensed portrait; compare Ditto and MuseTalk on actual available hardware.
 - [ ] Pin candidate SDKs and verify their current streaming and interruption APIs.
 - [ ] Compare one cascaded speech path with and without a local avatar.
