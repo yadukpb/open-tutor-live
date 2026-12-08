@@ -2,7 +2,7 @@
 
 An open-source real-time tutor that listens, speaks, draws, and reacts through an expressive avatar. Built around a shared whiteboard, an explicit learner model, and measurable conversation latency.
 
-**Status: first interactive prototype implemented.** Local fractions practice, an original procedural 3D tutor, and optional browser speech work without project API keys. Hosted AI conversation, precise lip-sync, and low-latency benchmark results are not implemented. See [current status](docs/STATUS.md).
+**Status: first interactive prototype implemented.** Local fractions practice, an original photorealistic portrait preview, and optional browser speech work without project API keys. The portrait frames are not live generated video or precise lip-sync. Hosted AI conversation and low-latency benchmark results are not implemented. See [current status](docs/STATUS.md).
 
 ## The experience
 
@@ -34,7 +34,7 @@ Open-source application code does not mean free or open-weight model services. H
 
 ## Proposed stack
 
-React + TypeScript + Vite; Three.js/TalkingHead candidate avatar; Python async services; LiveKit candidate WebRTC transport; PostgreSQL for persisted learner state. Select exact speech providers and playback ownership through the first prototype. Redis and distributed workers are deferred until justified by measured load.
+React + TypeScript + Vite; Ditto/MuseTalk/TalkingHead candidate avatar renderers; Python async services; LiveKit candidate WebRTC transport; PostgreSQL for persisted learner state. Select exact speech providers and playback ownership through the first prototype. Redis and distributed workers are deferred until justified by measured load.
 
 ## Performance goals—not results
 

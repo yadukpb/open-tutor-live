@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Planning estimate: 5–7 focused engineering weeks for a credible demo, contingent on provider access, avatar licensing, and the M0 playback spike. Completion is tracked below and in [current status](STATUS.md). M0 remains open; the first local slice implements part of M1 independently. The [target experience](TARGET-EXPERIENCE.md) is a Loora-level photorealistic tutor with Nora-level conversational timing; the procedural character is a fallback.
+Planning estimate: 5–7 focused engineering weeks for a credible demo, contingent on provider access, avatar licensing, and the M0 playback spike. Completion is tracked below and in [current status](STATUS.md). M0 remains open; the first local slice implements part of M1 independently. The [target experience](TARGET-EXPERIENCE.md) is a Loora-level photorealistic tutor with Nora-level conversational timing; the portrait preview is a temporary visual reference.
 
 ## M0 — Technical feasibility (3–4 days)
 
@@ -75,7 +75,7 @@ Exit: a reproducible report; identify misses against the target honestly and pri
 | Missing provider timing data | Provider adapter or documented degraded lip-sync |
 | Cloud latency tails | Region experiments, streaming, separate warm/cold reporting |
 | Tutor confidently teaches wrong math | Exact validation, reviewed content, human rubric |
-| Avatar dominates schedule | Timebox the photorealistic renderer spike; retain procedural fallback and do not claim Loora parity |
+| Avatar dominates schedule | Timebox the photorealistic renderer spike; retain portrait and avatar-off fallback and do not claim Loora parity |
 | “Open source” depends on paid APIs | Explicit dependencies, mock mode, later local adapters |
 | Overstated student emotion/learning claims | No webcam emotion scoring; evidence-based skill reporting |
 | Scope grows into school SaaS | Local/adult demo first; separate deployment decision |

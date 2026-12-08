@@ -43,7 +43,7 @@ Do not reveal the final answer on the first mistake. Offer one targeted question
 - Invalid or stale board commands cannot corrupt the canonical scene.
 - Interrupted utterances cannot finish speaking later or apply stale board highlights.
 - Correctness checks include exact fraction equivalence and reject invalid denominators.
-- Avatar loss or unavailable WebGL never prevents audio/text tutoring.
+- Avatar loss never prevents audio/text tutoring.
 - Reload/reconnect restores the last confirmed exercise; no replay of old audio.
 - Exportable test report includes config, hardware/network, costs, failures, and latency distributions.
 

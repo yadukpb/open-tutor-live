@@ -12,7 +12,7 @@ Sources: [Loora product announcement](https://www.loora.com/news/product-updates
 
 ## What the current prototype lacks
 
-The current Milo is a **stylized procedural 3D bust**. Browser speech synthesis and recognition are turn-based, and word-boundary mouth cues are approximate. It has no photorealistic video, genuine listening reactions, continuous speech, barge-in, or measured response latency. The current UI and deterministic fraction lesson are useful scaffolding; more primitive meshes will not deliver the target face.
+The current Asha uses **photorealistic still frames** for an original fictional tutor. Browser speech synthesis and recognition are turn-based, and word-boundary mouth cues are approximate. It has no live generated video, continuous speech, barge-in, or measured response latency. The current UI and deterministic fraction lesson are useful scaffolding; a still portrait does not deliver Nora's animated performance.
 
 ## Engineering path
 

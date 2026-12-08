@@ -3,7 +3,7 @@
 ## Working first slice
 
 - React/TypeScript/Vite learning studio with responsive layouts and accessible text controls.
-- Original procedural Three.js character, with state-driven speech motion, blinking, reduced-motion support, resource cleanup, and avatar-off/WebGL fallback. A follow-up adds a more articulated bust and approximate word-boundary mouth cues; it remains stylized.
+- Original photorealistic portrait preview for Asha, with ready/listening/encouraging/speaking frames, subtle breathing motion, avatar-off fallback, and reduced-motion support. It uses pre-generated stills rather than a live video model; speech mouth motion is approximate.
 - Five fraction exercises, exact integer grading, progressive hints, solved-state locking, explicit progression, and session summary.
 - Equal-whole fraction bars and circles; diagram style changes preserve the exercise.
 - Text commands: left/right/equal, hint/help, repeat, show bars/circles. Unknown requests receive an explicit capability explanation.
@@ -22,7 +22,7 @@ The repository also includes executable browser cases for cancelled speech callb
 ## Not implemented / not proven
 
 - No hosted LLM, real streaming STT/TTS provider chain, Python session server, LiveKit room, or paid provider integration.
-- No phoneme-timed lip-sync or unified audio/board/face playback timeline. Browser word-boundary events are approximate and may be absent.
+- No generated live avatar video, phoneme-timed lip-sync, or unified audio/board/face playback timeline. Browser word-boundary events and still-frame mouth changes are approximate and may be absent.
 - No automatic full-duplex barge-in: microphone is explicit one-shot recognition.
 - No measured ultra-low-latency result. Browser speech start/end callbacks are state hints, not audio-output latency measurements.
 - No BKT adaptation, 30-item reviewed content bank, handwriting interpretation, or validated learning benefit.

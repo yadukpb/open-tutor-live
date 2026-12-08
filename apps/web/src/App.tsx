@@ -616,7 +616,7 @@ export function App() {
                     <Suspense
                       fallback={
                         <div className="avatar-off">
-                          <span>Getting Milo ready…</span>
+                          <span>Getting Asha ready…</span>
                         </div>
                       }
                     >
@@ -645,7 +645,7 @@ export function App() {
                 </div>
                 <div className="tutor-identity">
                   <h2>
-                    Meet Milo <span>✳</span>
+                    Meet Asha <span>✳</span>
                   </h2>
                   <p>A patient guide. A fresh perspective.</p>
                 </div>
@@ -666,7 +666,7 @@ export function App() {
                       : "Here when you’re ready"}
                 </div>
                 <div className="tutor-caption">
-                  <span>MILO</span>
+                  <span>ASHA</span>
                   <p>{latest}</p>
                 </div>
                 <button
@@ -718,7 +718,7 @@ export function App() {
               <div className="transcript" role="log" aria-label="Conversation">
                 {messages.map((m, i) => (
                   <div key={i} className={m.role}>
-                    <strong>{m.role === "tutor" ? "Milo" : "You"}</strong>
+                    <strong>{m.role === "tutor" ? "Asha" : "You"}</strong>
                     <p>{m.text}</p>
                   </div>
                 ))}

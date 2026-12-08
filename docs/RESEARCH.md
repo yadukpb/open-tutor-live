@@ -20,7 +20,7 @@ Research checked 2026-12-08. Product claims are attributed; external benchmark c
 
 ## Proposed decisions
 
-1. Original/licensed browser 3D avatar before photorealistic generation.
+1. Original portrait preview for visual direction; test licensed photorealistic renderer before claiming real-time human animation.
 2. English fractions and reviewed examples before broad curriculum.
 3. Explicit scene and skill state; LLM phrasing cannot override exact grading.
 4. One playback clock, with generation-scoped cancellation across modalities.

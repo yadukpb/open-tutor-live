@@ -1,13 +1,13 @@
 # Avatar and synchronized presentation
 
 ## Scope
-Start with an original procedural 3D character assembled from code-native geometry; no downloaded face, impersonation, or model weights required. It demonstrates expressive state and basic speech motion. This is not phoneme-accurate lip-sync. Keep an avatar-off fallback. Production animation later uses a redistributable rig and tested timed visemes.
+The first visual preview uses generated still frames of an original fictional adult tutor. It demonstrates the desired photorealistic face, state changes, and basic speech motion, but it is not live generated video or phoneme-accurate lip-sync. Keep an avatar-off fallback. Production animation later uses a licensed real-time renderer and measured audiovisual synchronization.
 
 ## Expression model
 Attentive: neutral mouth and gentle posture. Explaining: bounded mouth motion while speaker reports speaking. Encouraging: smile after a correct answer. Thinking: subtle gaze change. Motion communicates tutor state only; it does not claim to infer the learner's feelings. Avoid relentless motion or rewarding every interaction equally.
 
 ## Render lifecycle
-One scene, renderer, camera, and animation loop per mounted avatar. Size from the container; cap pixel ratio to control GPU work. Handle unsupported WebGL and context loss by presenting a static illustration. Dispose geometries, materials, observers, listeners, and renderer on unmount. Reduced-motion preference disables idle animation; spoken state remains readable in text.
+The portrait preview loads one base frame and a speaking frame only while needed. Its animations stop on unmount. If an image fails, display a static fallback. Reduced-motion preference disables idle animation; spoken state remains readable in text. A later real-time renderer must manage its own GPU resources, streams, and cleanup.
 
 ## Audio ownership decision
 Browser prototype: speechSynthesis owns audio; callbacks switch expression and mouth animation. No synchronized phonemes are claimed. Hosted spike: choose either authoritative WebRTC playout with externally controlled visemes, or an owned PCM AudioWorklet with an avatar streamer. Never play both tracks. Validate echo cancellation and buffer behavior for the selected owner.
