@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   ArrowRight,
   BookOpen,
@@ -129,6 +130,8 @@ export function App() {
   const [consented, setConsented] = useState(false);
   const [avatarOn, setAvatarOn] = useState(true);
   const [samplePlaying, setSamplePlaying] = useState(false);
+  const [samplePlaybackError, setSamplePlaybackError] = useState("");
+  const sampleVideo = useRef<HTMLVideoElement | null>(null);
   const [settings, setSettings] = useState(false);
   const [storageError, setStorageError] = useState("");
   const [reduced, setReduced] = useState(
@@ -655,15 +658,20 @@ export function App() {
                     ) : samplePlaying ? (
                       <div className="live-avatar-stage">
                         <video
-                          autoPlay
+                          ref={sampleVideo}
                           controls
                           playsInline
                           poster="/asha/ready.webp"
                           src="/asha/asha-demo.mp4"
                           aria-label="Pre-rendered sample of Asha speaking about fractions"
-                          onError={() => setSamplePlaying(false)}
+                          onError={() => {
+                            setSamplePlaybackError(
+                              "The sample video could not load. Please reload the page.",
+                            );
+                            setSamplePlaying(false);
+                          }}
                         />
-                        <span className="live-avatar-label">
+                        <span className="live-avatar-label sample-avatar-label">
                           PRE-RENDERED SAMPLE
                         </span>
                       </div>
@@ -716,7 +724,7 @@ export function App() {
                     <i />
                   </span>
                   {samplePlaying
-                    ? "Playing a fixed audio sample"
+                    ? "Fixed audio sample · replay anytime"
                     : voice.listening
                       ? "Listening to you"
                       : tutorSpeaking
@@ -739,18 +747,45 @@ export function App() {
                   <Volume2 size={15} /> Hear this explanation
                 </button>
                 {!liveActive && avatarOn && (
-                  <button
-                    className="live-connect-button"
-                    type="button"
-                    onClick={() => {
-                      voice.stop();
-                      setSamplePlaying((playing) => !playing);
-                    }}
-                  >
-                    {samplePlaying
-                      ? "Close talking sample"
-                      : "Watch Asha talk · fixed audio"}
-                  </button>
+                  <>
+                    <button
+                      className="live-connect-button"
+                      type="button"
+                      onClick={() => {
+                        voice.stop();
+                        setSamplePlaybackError("");
+                        flushSync(() => setSamplePlaying(true));
+                        const video = sampleVideo.current;
+                        if (!video) return;
+                        video.muted = false;
+                        video.volume = 1;
+                        video.currentTime = 0;
+                        void video.play().catch(() => {
+                          setSamplePlaybackError(
+                            "Sound was blocked. Press play in the video controls to hear the sample.",
+                          );
+                        });
+                      }}
+                    >
+                      {samplePlaying
+                        ? "Replay Asha with sound"
+                        : "Play Asha with sound · fixed audio"}
+                    </button>
+                    {samplePlaying && (
+                      <button
+                        className="repeat-button"
+                        type="button"
+                        onClick={() => setSamplePlaying(false)}
+                      >
+                        Close talking sample
+                      </button>
+                    )}
+                  </>
+                )}
+                {samplePlaybackError && (
+                  <p className="live-error" role="status">
+                    {samplePlaybackError}
+                  </p>
                 )}
                 {live.configured ? (
                   <button

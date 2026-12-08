@@ -1,6 +1,6 @@
 # Fixed-audio talking sample
 
-The **Watch Asha talk · fixed audio** button plays a short, prerecorded sample inside the tutor card. It demonstrates generated mouth and face motion from Asha's original portrait. The clip is not interactive, and its video is not produced in real time on this laptop. The separate WebRTC integration is the path for a live avatar on a suitable server.
+The **Play Asha with sound · fixed audio** button starts a short, prerecorded sample inside the tutor card. It explicitly unmutes the video and starts playback from the user's click. It demonstrates generated mouth and face motion from Asha's original portrait. The clip is not interactive, and its video is not produced in real time on this laptop. The separate WebRTC integration is the path for a live avatar on a suitable server.
 
 ## Inputs and provenance
 

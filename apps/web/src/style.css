@@ -691,8 +691,16 @@ h1 {
 }
 .portrait-avatar-mouth {
   opacity: 0;
-  mask-image: radial-gradient(ellipse 16% 10% at 51% 53%, #000 30%, transparent 100%);
-  -webkit-mask-image: radial-gradient(ellipse 16% 10% at 51% 53%, #000 30%, transparent 100%);
+  mask-image: radial-gradient(
+    ellipse 16% 10% at 51% 53%,
+    #000 30%,
+    transparent 100%
+  );
+  -webkit-mask-image: radial-gradient(
+    ellipse 16% 10% at 51% 53%,
+    #000 30%,
+    transparent 100%
+  );
 }
 .portrait-avatar-mouth.open {
   opacity: 1;
@@ -707,7 +715,7 @@ h1 {
   background: rgb(20 37 34 / 72%);
   color: #fff;
   font-size: 10px;
-  letter-spacing: .02em;
+  letter-spacing: 0.02em;
 }
 .portrait-avatar.reduced .portrait-avatar-base {
   animation: none;
@@ -735,8 +743,19 @@ h1 {
   padding: 5px 8px;
   font-size: 10px;
 }
-.live-avatar-label { bottom: 10px; letter-spacing: .05em; }
-.live-avatar-loading { top: 50%; transform: translateY(-50%); }
+.live-avatar-label {
+  bottom: 10px;
+  letter-spacing: 0.05em;
+}
+.sample-avatar-label {
+  top: 10px;
+  bottom: auto;
+  pointer-events: none;
+}
+.live-avatar-loading {
+  top: 50%;
+  transform: translateY(-50%);
+}
 .live-connect-button {
   display: block;
   width: 100%;
@@ -747,7 +766,9 @@ h1 {
   background: var(--teal);
   font-size: 13px;
 }
-.live-connect-button:hover { background: #174944; }
+.live-connect-button:hover {
+  background: #174944;
+}
 .live-unavailable,
 .live-error {
   margin-top: 10px;
@@ -755,10 +776,17 @@ h1 {
   font-size: 11px;
   text-align: center;
 }
-.live-error { color: #a85143; }
+.live-error {
+  color: #a85143;
+}
 @keyframes portrait-breathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.018) translateY(1px); }
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.018) translateY(1px);
+  }
 }
 .avatar-decoration {
   position: absolute;

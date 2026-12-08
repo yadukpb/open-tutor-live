@@ -2,7 +2,7 @@
 
 An open-source real-time tutor that listens, speaks, draws, and reacts through an expressive avatar. Built around a shared whiteboard, an explicit learner model, and measurable conversation latency.
 
-**Status: interactive prototype, prerecorded talking sample, and optional live video client.** Local fractions practice and browser voice run without project API keys. Press **Watch Asha talk · fixed audio** to see the offline rendered face and voice sample. A WebRTC integration can stream generated speech and facial video from a separately hosted GPU avatar service. Hosted AI conversation and independently measured low-latency results are not implemented. See [fixed-audio demo](docs/FIXED-AUDIO-DEMO.md), [live avatar setup](docs/LIVE-AVATAR.md), and [current status](docs/STATUS.md).
+**Status: interactive prototype, prerecorded talking sample, and optional live video client.** Local fractions practice and browser voice run without project API keys. Press **Play Asha with sound · fixed audio** to see the offline rendered face and voice sample. A WebRTC integration can stream generated speech and facial video from a separately hosted GPU avatar service. Hosted AI conversation and independently measured low-latency results are not implemented. See [fixed-audio demo](docs/FIXED-AUDIO-DEMO.md), [live avatar setup](docs/LIVE-AVATAR.md), and [current status](docs/STATUS.md).
 
 ## The experience
 
