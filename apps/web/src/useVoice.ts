@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { MouthCue } from "./Avatar";
 interface Recognition {
   lang: string;
   interimResults: boolean;
@@ -27,6 +28,7 @@ type SpeechWindow = Window & {
 export function useVoice(onInput: (text: string) => void) {
   const [enabled, setEnabled] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const [mouthCue, setMouthCue] = useState<MouthCue>("rest");
   const [listening, setListening] = useState(false);
   const [notice, setNotice] = useState("");
   const generation = useRef(0);
@@ -46,6 +48,7 @@ export function useVoice(onInput: (text: string) => void) {
     ++generation.current;
     window.speechSynthesis?.cancel();
     setSpeaking(false);
+    setMouthCue("rest");
   };
   const stopListening = () => {
     ++recognitionToken.current;
@@ -74,12 +77,31 @@ export function useVoice(onInput: (text: string) => void) {
     u.onstart = () => {
       if (token === generation.current) setSpeaking(true);
     };
+    u.onboundary = (event) => {
+      if (token !== generation.current) return;
+      const fragment =
+        text.slice(event.charIndex).match(/^\S+/)?.[0]?.toLowerCase() || "";
+      const vowel = fragment.match(/[aeiou]/)?.[0];
+      setMouthCue(
+        !vowel
+          ? "closed"
+          : "ou".includes(vowel)
+            ? "round"
+            : "ei".includes(vowel)
+              ? "wide"
+              : "open",
+      );
+    };
     u.onend = () => {
-      if (token === generation.current) setSpeaking(false);
+      if (token === generation.current) {
+        setSpeaking(false);
+        setMouthCue("rest");
+      }
     };
     u.onerror = () => {
       if (token === generation.current) {
         setSpeaking(false);
+        setMouthCue("rest");
         setNotice(
           "Voice playback stopped. The explanation is available in text.",
         );
@@ -157,6 +179,7 @@ export function useVoice(onInput: (text: string) => void) {
   return {
     enabled,
     speaking,
+    mouthCue,
     listening,
     notice,
     available,
