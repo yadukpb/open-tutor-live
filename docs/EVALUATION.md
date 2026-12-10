@@ -2,6 +2,8 @@
 
 All numbers below are proposed targets, not measured results.
 
+The [runnable voice evaluation framework](../benchmarks/voice/README.md) includes opt-in browser traces, an acoustic annotation contract, scenario matrix, offline report generation, and scorer regressions. Use it to publish actual results; synthetic traces and browser playback callbacks cannot establish audible latency.
+
 ## Definitions
 
 - Response latency: end of learner speech to first meaningful tutor speech audible at the browser output. Filler sounds do not count. Report detector uncertainty and the method used to label true speech end.

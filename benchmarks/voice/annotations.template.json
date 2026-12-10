@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "metadata": {
+    "commit": "REPLACE_WITH_GIT_COMMIT",
+    "hardware": "CPU, GPU, RAM, OS",
+    "browser": "browser and version",
+    "audio_device": "microphone and sample rate",
+    "output_route": "headphones or speakers; device and volume",
+    "models": ["ASR model/version", "LLM model/quantization", "TTS voice/version"],
+    "measurement_method": "reviewed_recording",
+    "recording": "local path + SHA256; consented, separate input/output channels",
+    "network": "offline or region, RTT, jitter",
+    "configuration": "avatar mode, capture processing, endpointing configuration"
+  },
+  "gates": {"reply_p95_ms": 1200, "interrupt_p95_ms": 200, "deadline_ms": 10000},
+  "observations": []
+}

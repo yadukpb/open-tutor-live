@@ -4,6 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prepare:voice-model": "python3 scripts/prepare-turn-model.py",
+    "eval:voice": "python3 scripts/evaluate-voice.py",
+    "eval:voice:fixture": "python3 scripts/make-voice-fixture.py",
+    "eval:voice:eot-fixture": "python3 scripts/prepare-eot-fixture.py",
+    "test:voice-eval": "python3 -m unittest discover -s tests -p test_voice_evaluation.py",
     "dev": "vite apps/web --config vite.config.ts --host 127.0.0.1 --port 4317",
     "build": "tsc --noEmit && vite build apps/web --config vite.config.ts",
     "test": "tsx --test tests/*.test.ts",
@@ -13,8 +18,11 @@
     "format": "prettier --write apps/web/src tests playwright.config.ts"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "@moonshine-ai/moonshine-wasm": "^0.1.6",
     "@wllama/wllama": "^4.0.0",
     "lucide-react": "1.89.0",
+    "onnxruntime-web": "^1.31.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

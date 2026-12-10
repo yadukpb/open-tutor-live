@@ -9,6 +9,7 @@ dist/
 coverage/
 recordings/
 benchmark-results/
+apps/web/public/models/*.onnx
 .DS_Store
 playwright-report/
 test-results/

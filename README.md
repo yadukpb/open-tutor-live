@@ -2,15 +2,17 @@
 
 An open-source real-time tutor that listens, speaks, draws, and reacts through an expressive avatar. Built around a shared whiteboard, an explicit learner model, and measurable conversation latency.
 
-**Status: interactive prototype with an on-device tutor, prerecorded talking sample, and optional live video client.** The browser transcribes a learner turn, runs a quantized Qwen model locally with llama.cpp WebGPU acceleration when available (and a WebAssembly CPU fallback), speaks each complete sentence as it is generated, then reopens the microphone. The exact fraction engine still owns grading and progress. There is no separate AI server or API key. A first-run model download is required; after that, inference runs in the browser and model files remain cached there. Verified on the Ryzen 5 5500U Radeon using Brave/Vulkan: all 29 model layers offloaded to WebGPU and a tutor response streamed in under five seconds after load. See [fixed-audio demo](docs/FIXED-AUDIO-DEMO.md), [live avatar setup](docs/LIVE-AVATAR.md), and [current status](docs/STATUS.md).
+**Status: interactive prototype with an on-device tutor, prerecorded talking sample, and optional live video client.** Moonshine streaming ASR keeps the microphone live while the local quantized Qwen tutor thinks and speaks. A learner can interrupt Asha; the app cancels the current speech and LLM generation, then responds to the new transcript. Qwen runs with llama.cpp WebGPU acceleration when available (and a WebAssembly CPU fallback). The exact fraction engine still owns grading and progress. There is no separate AI server or API key. First-run speech and tutor model downloads are cached in the browser. Verified on the Ryzen 5 5500U Radeon using Brave/Vulkan: all 29 tutor model layers offloaded to WebGPU and a tutor response streamed in under five seconds after load. Moonshine Small Streaming loaded and transcribed a speech sample in browser verification. See [fixed-audio demo](docs/FIXED-AUDIO-DEMO.md), [live avatar setup](docs/LIVE-AVATAR.md), and [current status](docs/STATUS.md).
 
 ## Run locally
 
-1. Run `npm run dev` and open the printed Vite URL in Brave or Chrome with hardware acceleration enabled. On Linux with Brave, launch with `--enable-features=Vulkan --enable-unsafe-webgpu --ignore-gpu-blocklist` if WebGPU is unavailable.
+1. Run `npm run prepare:voice-model`, then `npm run dev`, and open the printed Vite URL in Brave or Chrome with hardware acceleration enabled. On Linux with Brave, launch with `--enable-features=Vulkan --enable-unsafe-webgpu --ignore-gpu-blocklist` if WebGPU is unavailable.
 2. Choose **Load local AI**. The first download is about 500 MB and is cached by this browser.
-3. Once the model is ready, enable the microphone and talk to Asha. Recognition pauses while she replies, then listens again. Headphones help avoid speaker echo.
+3. Once the model is ready, enable the microphone and talk to Asha. The mic stays live during replies; speak over Asha to interrupt her. Headphones help avoid speaker echo.
 
-The default is Qwen3 0.6B in Q4_K_M GGUF, running in the browser through llama.cpp/Wllama. WebGPU offloads layers to a supported GPU; WebAssembly runs it on CPU when WebGPU is unavailable. Browser speech recognition may still send microphone audio to the browser's recognition provider; the tutor LLM itself runs fully on-device in this slice.
+The default tutor is Qwen3 0.6B in Q4_K_M GGUF, running in the browser through llama.cpp/Wllama. WebGPU offloads layers to a supported GPU; WebAssembly runs it on CPU when WebGPU is unavailable. English speech recognition uses Moonshine Small Streaming in WebAssembly in the browser. Speech and tutor inference run on-device; the first model downloads require internet access, then are cached by the browser.
+
+The current voice runtime uses one microphone stream, worker-based ASR, trained Smart Turn audio inference, conservative fallback turn assembly, and cancellable private response drafts. The optional `/?voiceLab&voiceEval` lab compares the local path with OpenAI Realtime when server credentials are configured; hosted calls are explicit and may incur charges. See [runtime setup and limitations](docs/VOICE-RUNTIME.md) and [measured development results](docs/VOICE-EOT-RESULTS.md). No production latency guarantee is claimed.
 
 ## The experience
 
@@ -57,7 +59,7 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:4317/. No API keys needed. Load the on-device model once for open-ended tutor replies. Choose Fraction A/B/equal, ask for a hint, or switch bars/circles. Browser microphone recognition depends on support and may send audio to its vendor; the app prompts before use and does not store recordings.
+Open http://127.0.0.1:4317/. No API keys needed. Load the on-device model once for open-ended tutor replies. Choose Fraction A/B/equal, ask for a hint, or switch bars/circles. Browser microphone access is required; after the speech model is cached, live recognition runs on-device and does not send audio to a speech service.
 
 ```sh
 npm run build

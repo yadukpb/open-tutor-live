@@ -1,5 +1,6 @@
 import { Wllama } from "@wllama/wllama";
 import type { ChatCompletionMessage } from "@wllama/wllama";
+import { SerialInference } from "./serialInference";
 
 const MODEL = {
   repo: "second-state/Qwen3-0.6B-GGUF",
@@ -9,6 +10,7 @@ const MODEL = {
 export class LocalTutor {
   private engine: Wllama | null = null;
   private loading: Promise<void> | null = null;
+  private inference = new SerialInference();
 
   get ready() {
     return this.engine !== null;
@@ -59,6 +61,8 @@ export class LocalTutor {
     signal: AbortSignal,
   ): AsyncGenerator<string> {
     if (!this.engine) throw new Error("Load the on-device tutor model first.");
+    const release = await this.inference.acquire(signal);
+    try {
     const stream = await this.engine.createChatCompletion({
       messages,
       stream: true,
@@ -71,6 +75,9 @@ export class LocalTutor {
       if (signal.aborted) return;
       const delta = chunk.choices[0]?.delta?.content;
       if (typeof delta === "string" && delta) yield delta;
+    }
+    } finally {
+      release();
     }
   }
 }

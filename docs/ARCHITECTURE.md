@@ -1,6 +1,73 @@
 # Architecture
 
-Status: proposed. Pin versions and verify actual SDK behavior in M0.
+Status: the browser prototype has a local, streaming ASR → local LLM → browser TTS path. The hosted real-time path below is the production target; no hosted speech provider or latency guarantee is currently configured.
+
+## Current voice path and its limits
+
+```mermaid
+flowchart LR
+  Mic[Browser microphone] --> AEC[Browser echo cancellation / capture processing]
+  AEC --> Moonshine[Moonshine Small Streaming · WASM]
+  Moonshine --> Partial[Partial transcript · barge-in]
+  Moonshine --> Commit[Committed phrase]
+  Commit --> Router[Local lesson command router]
+  Router -->|answer / hint / board command| Lesson[Exact local lesson engine]
+  Router -->|open-ended question| Qwen[Local Qwen · Wllama]
+  Qwen --> Chunk[Sentence chunker]
+  Chunk --> TTS[Browser speech synthesis]
+  Partial --> Cancel[Cancel audio + LLM generation]
+  Cancel --> TTS
+  Cancel --> Qwen
+```
+
+This is **continuous-listening turn taking**, not an end-to-end duplex speech model: Moonshine keeps listening while Asha speaks, uses partial text to interrupt, and commits a learner turn before the tutor answers. Qwen and browser speech synthesis add model and device dependent delay. The path is useful offline and keeps recognition/inference on the device, but does not promise sub-second replies. A voice `onstart` callback is not proof that sound reached the learner's speaker.
+
+Keep the recognizer/model warm for the life of an opted-in voice session. Do not reopen the microphone or reload ASR between turns. Load ASR once, then open capture only after a deliberate user action. If the user stops during load/start, invalidate that generation and serialize teardown before a subsequent start. UI status must distinguish preparing, requesting permission, listening, processing, speaking, interrupted, failed, and stopped. Never retry a denied permission in a loop.
+
+Browser `getUserMedia()` does not accept an abort signal. If the permission prompt is pending, the stop control can invalidate the request, but the browser prompt itself must be dismissed or resolved before the SDK can settle; if a stream arrives late, stop it as soon as the SDK startup settles. Keep the app responsive and show this limitation instead of claiming that capture has already been released.
+
+## Production low-latency path
+
+Keep the lesson policy and speech transport replaceable. For a hosted low-latency option, use a single persistent WebRTC media session to a real-time speech model rather than serializing microphone audio through separate upload → ASR → LLM → TTS requests. A small application server authenticates the learner, creates a short-lived session credential, and applies fixed tutor instructions and tool schemas; the browser never receives a long-lived provider secret. Keep the local Moonshine/Qwen path as an explicit privacy-first/offline mode.
+
+The application still owns canonical lesson state. The real-time model may speak naturally and request typed tools (`submit_answer`, `request_hint`, `set_representation`, `repeat_explanation`); the server validates each tool against the current exercise and returns the result. It cannot directly grade, advance, or write learner progress. Keep conversation transport events separate from board mutations, and apply board actions only after schema, bounds, session, turn, and scene-version checks.
+
+Use one microphone capture track and one authoritative speaker/playback route per session. For a WebRTC avatar, publish or subscribe to the audio track once and derive face timing from that same playout clock. Do not also play TTS through an `<audio>` element or browser synthesis. If text/audio is generated separately, stream small audio chunks and sequence them; flush queued chunks and invalidate the turn on barge-in. A second audio transport creates avoidable buffering, echo, and synchronization failures.
+
+## Session state and invariants
+
+`idle → preparing → connecting → listening → thinking → speaking → listening` is the happy path. `interrupted`, `degraded`, `reconnecting`, `failed`, and `ended` are explicit transitions. The mic can remain active during `thinking` and `speaking`; only a confirmed learner turn or deliberate stop changes the active generation.
+
+- Every start, learner turn, output chunk, tool result, and reconnect carries a monotonically increasing session/turn generation. Ignore callbacks from prior generations.
+- A barge-in immediately stops local playout, clears queued audio, aborts LLM/TTS work, and cancels pending transient presentation events. Keep already committed answers and lesson progress.
+- Partial ASR is for captions and interruption detection. Only committed ASR text may enter the tutor/lesson router. Deduplicate committed lines by recognizer line ID when available.
+- Require actual learner speech evidence before interruption. Use browser/platform AEC first and compare partial transcript with recently spoken text; tune word thresholds against false-interrupt and interruption-latency measures. A raw energy VAD alone can interrupt on noise or Asha's echo.
+- Maintain one in-flight response per session. A new committed learner turn cancels the old response before starting another. Bound transcript/context length and output duration; cap retries and reconnect attempts with backoff.
+- Treat audio permission, model initialization, media capture, network, inference, and playback as separate failures. Text input and captions remain usable if any voice stage fails.
+
+## Production failure handling
+
+- **Permission pending/denied or insecure origin:** show a useful state, allow cancel/typed input, and do not keep the page waiting indefinitely. Microphone capture requires a secure context (localhost is valid for development).
+- **No device, device busy, or track loss:** stop the active generation, release capture resources, show a device-specific recovery action, and preserve lesson state. Do not keep the UI falsely marked as listening.
+- **AudioContext suspended/autoplay blocked:** resume from the user gesture where possible; if playback is rejected, offer an explicit play action and keep text visible.
+- **ASR partial/final failure:** discard stale events; keep the session restartable. A final transcript is not accepted twice; local rule commands still pass through exact validators.
+- **LLM/TTS timeout, overload, or disconnect:** abort promptly, preserve confirmed lesson state, keep the last committed learner text, show retry/type controls, and do not invent a success response.
+- **Barge-in during output:** stop audible output immediately and invalidate old stream data. The next turn's context should reflect only text/audio actually played, not the unplayed tail.
+- **Hidden tab, sleep, device route change, network loss:** pause/stop capture according to product policy and make the state visible. Reconnect with a fresh output generation; never replay stale audio.
+- **Session limits and abuse:** enforce maximum duration, response tokens/audio duration, request rate, and per-account cost limits server-side. Apply retention/deletion policy before storing transcripts or audio; default to no raw-audio retention.
+
+## Latency budget and measurement
+
+Measure warm and cold cases separately: user speech end → ASR commit; commit → first model output; model output → first playback; speech end → first meaningful audible response; barge-in onset → old audio cessation. Also track false interruption rate, endpointing errors, audio underruns, cancel-to-silence, and abandoned generations. Use browser monotonic time for client intervals; server metrics are separate unless clocks are synchronized. Voice/browser callbacks are useful diagnostics, not acoustic ground truth.
+
+First reduce serial work: keep the session warm, stream model output, speak the first complete short clause, and avoid video generation on the response critical path. Then compare the local cascade against one full-duplex WebRTC provider using the same consented fixtures and measured playback. Do not claim “low latency” from model TTFT, a headless mock, or a warm-only best run; publish p50/p95, cold start, setup, device, browser, and sample count. The existing stretch goal in [Evaluation](EVALUATION.md) remains unverified.
+
+## References reviewed
+
+- [Moonshine microphone guide](https://dev.moonshine.ai/js/guide/transcription/microphone/) documents progressive transcript updates and committed phrase events; use partials for fast interruption/captions and commits for accepted turns.
+- [Moonshine streaming benchmark methodology](https://github.com/moonshine-ai/moonshine/blob/main/docs/using/benchmarks.md) measures post-endpoint transcript latency separately from compute cost. Use the same distinction here; the result is not speech-to-first-audible-reply latency.
+- [MDN `getUserMedia`](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) documents secure-context, permission, and device failure behavior. [MDN audio constraints](https://developer.mozilla.org/en-US/docs/Web/API/MediaTrackConstraints) lists capture processing settings; support and actual settings vary by device/browser.
+- [Deepgram's barge-in notes](https://developers.deepgram.com/voice-agent/optimize/audio-preprocessing-barge-in) recommend starting with platform echo cancellation, measuring noise suppression on the target audio, and balancing partial-transcript responsiveness against false interruptions. These are useful engineering observations, not a claim that this app uses Deepgram.
 
 ## Components
 

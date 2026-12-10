@@ -74,6 +74,7 @@ test("responsive room and keyboard-accessible avatar settings", async ({
 });
 
 test("speech callbacks cannot resurrect cancelled output", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
     const utterances: SpeechSynthesisUtterance[] = [];
     Object.defineProperty(window, "__utterances", { value: utterances });
@@ -92,6 +93,7 @@ test("speech callbacks cannot resurrect cancelled output", async ({ page }) => {
   await expect(
     page.getByText("Talking it through", { exact: true }),
   ).toBeVisible();
+  await expect(page.getByRole("img", { name: "Asha, your tutor, speaking" })).toBeVisible();
   await page
     .getByRole("button", { name: "Stop speaking", exact: true })
     .click();
@@ -104,19 +106,17 @@ test("speech callbacks cannot resurrect cancelled output", async ({ page }) => {
   await expect(
     page.getByText("Here when you’re ready", { exact: true }),
   ).toBeVisible();
+  await expect(page.getByRole("img", { name: "Asha, your tutor, speaking" })).toHaveCount(0);
 });
 
 test("unavailable recognition is an explicit text fallback", async ({
   page,
 }) => {
   await page.addInitScript(() => {
-    Object.defineProperty(window, "SpeechRecognition", { value: undefined });
-    Object.defineProperty(window, "webkitSpeechRecognition", {
-      value: undefined,
-    });
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: undefined });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Use microphone" }).click();
+  await page.getByRole("button", { name: "Start live talk" }).click();
   await expect(
     page.getByText(
       "Speech recognition is unavailable in this browser. Type your answer instead.",
@@ -127,4 +127,35 @@ test("unavailable recognition is an explicit text fallback", async ({
   await expect(
     page.getByRole("button", { name: "Next question", exact: true }),
   ).toBeVisible();
+});
+
+test("local speech plays when the browser has no installed voices", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "speechSynthesis", {
+      value: { getVoices: () => [], cancel() {} },
+    });
+  });
+  await page.goto("/");
+  const audioResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/api/local-speech"),
+  );
+  await page.getByRole("button", { name: "Hear this explanation" }).click();
+  const response = await audioResponse;
+  expect(response.ok()).toBe(true);
+  expect(response.headers()["content-type"]).toBe("audio/wav");
+  await expect(page.getByRole("button", { name: "Stop speaking" })).toBeVisible();
+});
+
+test("the spoken opening uses a single audible face video and stops on interruption", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Hear this explanation" }).click();
+  const video = page.locator("video.tutor-face");
+  await expect.poll(() => video.evaluate((el: HTMLVideoElement) =>
+    !el.muted && !el.paused && el.currentTime > 0.1 && el.currentSrc.endsWith("/asha/welcome.mp4"),
+  )).toBe(true);
+  await page.getByRole("button", { name: "Stop speaking", exact: true }).click();
+  await expect.poll(() => video.evaluate((el: HTMLVideoElement) =>
+    el.paused && !el.hasAttribute("src"),
+  )).toBe(true);
 });

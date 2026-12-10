@@ -55,6 +55,7 @@ export function useLiveAvatar() {
   const [error, setError] = useState("");
   const [speaking, setSpeaking] = useState(false);
   const [hasVideo, setHasVideo] = useState(false);
+  const spokenText = useRef("");
   const video = useRef<HTMLVideoElement | null>(null);
   const pc = useRef<RTCPeerConnection | null>(null);
   const session = useRef("");
@@ -76,6 +77,7 @@ export function useLiveAvatar() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body ?? {}),
+      signal: AbortSignal.timeout(10000),
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
@@ -135,7 +137,7 @@ export function useLiveAvatar() {
       peer.ontrack = (event) => {
         media.addTrack(event.track);
         if (event.track.kind === "video") setHasVideo(true);
-        if (video.current) {
+        if (video.current && video.current.srcObject !== media) {
           video.current.srcObject = media;
           void video.current.play().catch(() =>
             setError("Tap the video to allow audio playback."),
@@ -194,6 +196,7 @@ export function useLiveAvatar() {
     queue.current = queue.current.catch(() => undefined).then(async () => {
       await post(`/v1/sessions/${encodeURIComponent(id)}/stop`);
       if (turn !== turnEpoch.current) return;
+      spokenText.current = text;
       await post(`/v1/sessions/${encodeURIComponent(id)}/say`, { text });
     });
     return queue.current.catch((cause) => setError(String(cause)));
@@ -219,6 +222,7 @@ export function useLiveAvatar() {
     status,
     error,
     speaking,
+    spokenText,
     hasVideo,
     bindVideo,
     connect,

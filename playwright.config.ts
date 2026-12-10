@@ -8,8 +8,9 @@ export default defineConfig({
       : "http://127.0.0.1:4317",
     headless: true,
     launchOptions: process.env.CHROME_PATH
-      ? { executablePath: process.env.CHROME_PATH }
-      : {},
+      ? { executablePath: process.env.CHROME_PATH,
+          args: process.env.VOICE_AUDIO_FIXTURE ? ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${process.env.VOICE_AUDIO_FIXTURE}`] : [] }
+      : { args: process.env.VOICE_AUDIO_FIXTURE ? ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${process.env.VOICE_AUDIO_FIXTURE}`] : [] },
   },
   webServer: {
     command: process.env.LIVE_ADAPTER_TEST ? "npm run dev -- --port 4320" : "npm run dev",

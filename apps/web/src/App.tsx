@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   ArrowRight,
@@ -10,7 +10,6 @@ import {
   Command,
   FlaskConical,
   Lightbulb,
-  MessageSquare,
   Mic,
   MicOff,
   MoreHorizontal,
@@ -21,12 +20,9 @@ import {
   Sparkles,
   Square,
   Volume2,
-  VolumeX,
   X,
 } from "lucide-react";
-const Avatar = lazy(() =>
-  import("./Avatar").then((module) => ({ default: module.Avatar })),
-);
+import { Avatar } from "./Avatar";
 import {
   compare,
   hint,
@@ -45,27 +41,32 @@ import {
 import { useVoice } from "./useVoice";
 import { useLiveAvatar } from "./useLiveAvatar";
 import type { LocalTutor } from "./localTutor";
+import { SpeculativeReply } from "./speculativeReply";
+import { traceVoice } from "./voiceTrace";
 interface Message {
   role: "tutor" | "learner";
   text: string;
 }
-const intro =
-  "Let’s compare two fractions. Both wholes are the same size. Which fraction is larger: two thirds or three quarters?";
+import { welcomeLine as intro } from "./replyVideo";
 const sampleLine =
   "Oh, I see why that looks tricky. One half is the same as two fourths.";
 function fractionFacts(text: string) {
   const matches = [...text.matchAll(/(\d{1,3})\s*\/\s*(\d{1,3})/g)].slice(0, 2);
   if (matches.length !== 2) return null;
-  const [a, b, c, d] = matches.flatMap((match) => [Number(match[1]), Number(match[2])]);
+  const [a, b, c, d] = matches.flatMap((match) => [
+    Number(match[1]),
+    Number(match[2]),
+  ]);
   if (![a, b, c, d].every(Number.isInteger) || b < 1 || d < 1 || a > b || c > d)
     return null;
   const gcd = (x: number, y: number): number => (y ? gcd(y, x % y) : x);
   const denominator = (b * d) / gcd(b, d);
   const leftNumerator = a * (denominator / b);
   const rightNumerator = c * (denominator / d);
-  const result = leftNumerator === rightNumerator
-    ? "They are equal."
-    : `${leftNumerator > rightNumerator ? `${a}/${b}` : `${c}/${d}`} is larger.`;
+  const result =
+    leftNumerator === rightNumerator
+      ? "They are equal."
+      : `${leftNumerator > rightNumerator ? `${a}/${b}` : `${c}/${d}`} is larger.`;
   return {
     denominatorsDiffer: b !== d,
     guidance: `Verified comparison for the learner's exact pair: ${a}/${b} = ${leftNumerator}/${denominator} and ${c}/${d} = ${rightNumerator}/${denominator}. ${result} Use this as ground truth and do not contradict it.`,
@@ -158,16 +159,27 @@ export function App() {
   const [storageError, setStorageError] = useState("");
   const [aiGenerating, setAiGenerating] = useState(false);
   const localTutor = useRef<LocalTutor | null>(null);
-  const [modelStatus, setModelStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [modelStatus, setModelStatus] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
   const [modelProgress, setModelProgress] = useState("");
   const [modelError, setModelError] = useState("");
   const aiRequest = useRef<AbortController | null>(null);
+  const speculative = useRef<SpeculativeReply | null>(null);
   const liveWasSpeaking = useRef(false);
+  useEffect(() => () => { speculative.current?.cancel(); aiRequest.current?.abort(); }, []);
   const [reduced, setReduced] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
-  const voice = useVoice(handleText);
   const live = useLiveAvatar();
+  const replyVideo = useRef<HTMLVideoElement>(null);
+  const voice = useVoice(
+    handleText,
+    handleBargeIn,
+    { ...live, thinking: aiGenerating },
+    reduced ? undefined : replyVideo,
+    prepareSpeculation,
+  );
   const liveActive =
     live.status === "connecting" || live.status === "connected";
   const tutorSpeaking = voice.speaking || live.speaking;
@@ -238,22 +250,47 @@ export function App() {
       previous?.focus();
     };
   }, [settings, micConsent]);
-  function respond(text: string) {
+  function respond(text: string, encouraging = false) {
     setMessages((m) => [...m, { role: "tutor", text }]);
     if (live.status === "connected") {
       if (voice.enabled) void live.say(text);
+    } else if (
+      import.meta.env.VITE_REPLY_VIDEO &&
+      replyVideo.current &&
+      !reduced
+    ) {
+      voice.say(text, encouraging ? "encouraging" : "explaining");
     } else {
-      voice.say(text);
+      voice.say(text, encouraging ? "encouraging" : "explaining");
     }
   }
-  function stopOutput() {
+  function stopOutput(preserveListening = false, preserveDraft = false) {
+    if (!preserveDraft) { speculative.current?.cancel(); speculative.current = null; }
     aiRequest.current?.abort();
     aiRequest.current = null;
     setAiGenerating(false);
     setMessages((current) => current.filter((item) => item.text.trim()));
-    if (live.status === "connected") voice.stopSpeech();
+    if (live.status === "connected" || preserveListening) voice.stopSpeech();
     else voice.stop();
     void live.stop();
+  }
+  function handleBargeIn(completedSpeech: string) {
+    if (live.status === "connected") void live.stop();
+    const request = aiRequest.current;
+    if (request) {
+      request.abort();
+      aiRequest.current = null;
+      setAiGenerating(false);
+    }
+    setMessages((current) => {
+      const last = current.at(-1);
+      if (last?.role !== "tutor") return current;
+      // Browser callbacks can confirm whole chunks, not the audible word offset.
+      const prefix = live.status === "connected" ? "" : completedSpeech;
+      return prefix
+        ? [...current.slice(0, -1), { role: "tutor", text: `${prefix} [interrupted]` }]
+        : current.slice(0, -1);
+    });
   }
   async function prepareLocalAI() {
     if (modelStatus === "loading" || modelStatus === "ready") return;
@@ -267,17 +304,52 @@ export function App() {
       }
       await localTutor.current.load(setModelProgress);
       setModelStatus("ready");
-      voice.setNotice("On-device tutor is ready. Your prompts stay on this device.");
+      voice.setNotice(
+        "On-device tutor is ready. Your prompts stay on this device.",
+      );
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Could not load the local AI model.";
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Could not load the local AI model.";
       setModelError(message);
       setModelStatus("error");
       voice.setNotice(message);
     }
   }
+  function tutorHistory(text: string) {
+    const exactFractions = fractionFacts(text);
+    return [
+      {
+        role: "system" as const,
+        content: `You are Asha, a warm, curious math tutor. Keep each spoken answer natural and short, usually one or two sentences and under 40 words. Answer the learner's actual question first, even if they ask about fractions outside the current lesson. For fraction comparisons, use a common denominator or cross multiplication; never say the denominators are equal unless they really are. Example: 1/2 = 3/6 and 2/3 = 4/6, so 2/3 is larger. ${exactFractions?.guidance ?? ""} Current lesson: compare ${p.left[0]}/${p.left[1]} with ${p.right[0]}/${p.right[1]} (${p.skill}); the learner has used ${lesson.hints[lesson.index]} hints; solved=${solved}. The app's exact lesson engine grades answers and records progress. Never claim that you graded, saved, or advanced anything. No markdown, lists, stage directions, or claims about seeing the learner.`,
+      },
+      ...messages.slice(-10).map((message) => ({
+        role:
+          message.role === "tutor" ? ("assistant" as const) : ("user" as const),
+        content: message.text,
+      })),
+      { role: "user" as const, content: text },
+    ];
+  }
+  function prepareSpeculation(text: string | null) {
+    if (!text || !localTutor.current?.ready || parseAnswer(text) || /hint|help|stuck|pizza|circle|bar|repeat/i.test(text) || lesson.ended) {
+      speculative.current?.cancel(); speculative.current = null; return;
+    }
+    const history = tutorHistory(text);
+    const key = JSON.stringify(history);
+    if (speculative.current?.key === key && !speculative.current.controller.signal.aborted) return;
+    speculative.current?.cancel();
+    const tutor = localTutor.current;
+    speculative.current = new SpeculativeReply(key, signal => tutor.reply(history, signal));
+    traceVoice("generation.speculative_started", 0);
+  }
   async function generateTutorReply(text: string) {
     if (!localTutor.current?.ready) {
-      voice.setNotice("Load the on-device AI model before asking open-ended questions.");
+      const fallback =
+        "I heard you. I can help with the fractions on the board. Ask me for a hint, or tell me which fraction you think is larger.";
+      respond(fallback);
+      voice.setNotice("For open-ended questions, load the local AI model when it’s ready.");
       return;
     }
     const controller = new AbortController();
@@ -289,22 +361,26 @@ export function App() {
     let speechBuffer = "";
     const exactFractions = fractionFacts(text);
     const browserSpeech = live.status !== "connected";
+    const expressiveRenderer = Boolean(
+      import.meta.env.VITE_REPLY_VIDEO && replyVideo.current && !voice.listening,
+    );
     const canSpeakAsItStreams =
-      browserSpeech && !exactFractions && voice.beginSayStream();
+      browserSpeech &&
+      !expressiveRenderer &&
+      !exactFractions &&
+      voice.beginSayStream();
     setMessages((m) => [...m, { role: "tutor", text: "" }]);
-    const history = [
-      {
-        role: "system" as const,
-        content: `You are Asha, a warm, curious math tutor. Keep each spoken answer natural and short, usually one or two sentences and under 40 words. Answer the learner's actual question first, even if they ask about fractions outside the current lesson. For fraction comparisons, use a common denominator or cross multiplication; never say the denominators are equal unless they really are. Example: 1/2 = 3/6 and 2/3 = 4/6, so 2/3 is larger. ${exactFractions?.guidance ?? ""} Current lesson: compare ${p.left[0]}/${p.left[1]} with ${p.right[0]}/${p.right[1]} (${p.skill}); the learner has used ${lesson.hints[lesson.index]} hints; solved=${solved}. The app's exact lesson engine grades answers and records progress. Never claim that you graded, saved, or advanced anything. No markdown, lists, stage directions, or claims about seeing the learner.`,
-      },
-      ...messages.slice(-10).map((message) => ({
-        role: message.role === "tutor" ? ("assistant" as const) : ("user" as const),
-        content: message.text,
-      })),
-      { role: "user" as const, content: text },
-    ];
+    const history = tutorHistory(text);
+    const key = JSON.stringify(history);
+    const draft = speculative.current;
+    speculative.current = null;
+    const usableDraft = draft?.key === key && !draft.controller.signal.aborted ? draft : null;
+    if (!usableDraft) draft?.cancel();
     try {
-      for await (const delta of localTutor.current.reply(history, controller.signal)) {
+      const stream = usableDraft ? usableDraft.consume(controller.signal) : localTutor.current.reply(history, controller.signal);
+      if (usableDraft) traceVoice("generation.speculative_accepted", 0);
+      for await (const delta of stream) {
+        if (controller.signal.aborted || aiRequest.current !== controller) return;
         reply += delta;
         speechBuffer += delta;
         if (canSpeakAsItStreams) {
@@ -316,6 +392,7 @@ export function App() {
           }
         }
         setMessages((current) => {
+          if (controller.signal.aborted || aiRequest.current !== controller) return current;
           const updated = [...current];
           let index = -1;
           for (let i = updated.length - 1; i >= 0; i--) {
@@ -328,10 +405,14 @@ export function App() {
           return updated;
         });
       }
-      if (!reply.trim()) throw new Error("Asha did not produce a reply. Please try again.");
+      if (controller.signal.aborted || aiRequest.current !== controller) return;
+      if (!reply.trim())
+        throw new Error("Asha did not produce a reply. Please try again.");
       if (
         exactFractions?.denominatorsDiffer &&
-        /\b(?:same|equal) denominators?\b|\bdenominators? (?:are|were|is) the same\b/i.test(reply)
+        /\b(?:same|equal) denominators?\b|\bdenominators? (?:are|were|is) the same\b/i.test(
+          reply,
+        )
       ) {
         reply = exactFractions.correction;
         setMessages((current) => {
@@ -348,14 +429,34 @@ export function App() {
         });
       }
       if (live.status === "connected") void live.say(reply.trim());
-      else if (canSpeakAsItStreams) {
+      else if (expressiveRenderer) {
+        const sentiment = reply.toLowerCase();
+        const expression =
+          /\b(great|excellent|correct|exactly|well done|nice work)\b/.test(
+            sentiment,
+          )
+            ? "encouraging"
+            : /\b(interesting|wonder|curious|what do you think)\b/.test(
+                  sentiment,
+                )
+              ? "curious"
+              : /\b(tricky|confusing|understand|it’s okay|that's okay)\b/.test(
+                    sentiment,
+                  )
+                ? "reassuring"
+                : "explaining";
+        voice.say(reply.trim(), expression);
+      } else if (canSpeakAsItStreams) {
         if (speechBuffer.trim()) voice.queueSpeech(speechBuffer.trim());
         voice.finishSayStream();
       } else voice.say(reply.trim());
     } catch (error) {
       if (controller.signal.aborted) return;
       if (canSpeakAsItStreams) voice.finishSayStream();
-      const message = error instanceof Error ? error.message : "Could not reach the tutor AI service.";
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Could not reach the tutor AI service.";
       setMessages((current) => current.filter((item) => item.text));
       voice.setNotice(message);
     } finally {
@@ -367,7 +468,7 @@ export function App() {
   }
   function answer(value: Answer) {
     if (lesson.ended || solved) return;
-    stopOutput();
+    stopOutput(true);
     const result = submit(lesson, value);
     setLesson(result.lesson);
     setFeedback({ text: result.message, correct: result.correct });
@@ -381,11 +482,11 @@ export function App() {
             : `The ${value} fraction is larger.`,
       },
     ]);
-    respond(result.message);
+    respond(result.message, result.correct);
   }
   function giveHint() {
     if (lesson.ended) return;
-    stopOutput();
+    stopOutput(true);
     if (solved) {
       respond(p.explanation);
       return;
@@ -397,7 +498,10 @@ export function App() {
   }
   function handleText(text: string) {
     if (lesson.ended) return;
-    stopOutput();
+    stopOutput(true, true);
+    if (parseAnswer(text) || /hint|help|stuck|pizza|circle|bar|repeat/i.test(text)) {
+      speculative.current?.cancel(); speculative.current = null;
+    }
     const value = parseAnswer(text);
     if (value) {
       answer(value);
@@ -469,8 +573,11 @@ export function App() {
     ]);
   }
   function mic() {
-    if (modelStatus !== "ready") {
-      voice.setNotice("Load the on-device AI model first. The first download is about 500 MB and is cached in this browser.");
+    if (voice.starting) {
+      voice.stopConversation();
+      voice.setNotice(
+        "Live setup cancelled. If the browser permission prompt is open, dismiss it to finish closing the microphone request.",
+      );
       return;
     }
     if (!voice.available) {
@@ -484,6 +591,7 @@ export function App() {
       return;
     }
     if (voice.listening) {
+      stopOutput(true);
       voice.stopConversation();
       return;
     }
@@ -834,28 +942,21 @@ export function App() {
                         </span>
                       </div>
                     ) : (
-                      <Suspense
-                        fallback={
-                          <div className="avatar-off">
-                            <span>Getting Asha ready…</span>
-                          </div>
-                        }
-                      >
-                        <Avatar
-                          mood={
-                            voice.listening
+                      <Avatar
+                        mood={
+                          voice.speaking
+                            ? "speaking"
+                            : voice.listening
                               ? "listening"
-                              : voice.speaking
-                                ? "speaking"
-                                : aiGenerating
-                                  ? "thinking"
+                              : aiGenerating || voice.rendering
+                                ? "thinking"
                                 : feedback?.correct
                                   ? "encouraging"
                                   : "ready"
-                          }
-                          reduced={reduced}
-                        />
-                      </Suspense>
+                        }
+                        videoRef={replyVideo}
+                        reduced={reduced}
+                      />
                     )
                   ) : (
                     <div className="avatar-off">
@@ -882,29 +983,51 @@ export function App() {
                     <i />
                     <i />
                   </span>
-                  {samplePlaying
-                    ? "Fixed audio sample · replay anytime"
-                    : voice.listening
-                      ? "Listening to you"
+                  {voice.rendering
+                    ? "Preparing Asha’s video…"
+                    : samplePlaying
+                      ? "Fixed audio sample · replay anytime"
                       : tutorSpeaking
                         ? "Talking it through"
-                        : "Here when you’re ready"}
+                        : voice.listening
+                          ? "Listening to you"
+                          : "Here when you’re ready"}
                 </div>
                 <div className="tutor-caption">
                   <span>ASHA</span>
-                  <p>{samplePlaying ? sampleLine : latest}</p>
+                  <p>
+                    {samplePlaying
+                      ? sampleLine
+                      : voice.listening && live.status !== "connected"
+                        ? voice.caption ||
+                          (aiGenerating || voice.rendering ? "…" : latest)
+                        : latest}
+                  </p>
                 </div>
                 {!samplePlaying && (
                   <button
                     className="repeat-button"
                     disabled={lesson.ended}
                     onClick={() => {
+                      if (tutorSpeaking || voice.rendering) {
+                        stopOutput(true);
+                        return;
+                      }
                       if (!voice.enabled) voice.toggle();
                       if (live.status === "connected") void live.say(latest);
-                      else voice.say(latest);
+                      else
+                        voice.say(
+                          latest,
+                          feedback?.correct ? "encouraging" : "explaining",
+                        );
                     }}
                   >
-                    <Volume2 size={15} /> Hear this explanation
+                    <Volume2 size={15} />{" "}
+                    {voice.rendering
+                      ? "Cancel video"
+                      : tutorSpeaking
+                        ? "Stop speaking"
+                        : "Hear this explanation"}
                   </button>
                 )}
                 {!liveActive && avatarOn && (
@@ -958,6 +1081,7 @@ export function App() {
                         void live.disconnect();
                       } else {
                         setSamplePlaying(false);
+                        voice.stopSpeech();
                         if (!voice.enabled) voice.toggle();
                         void live.connect();
                       }
@@ -965,11 +1089,7 @@ export function App() {
                   >
                     {liveActive ? "End live video" : "Start live video"}
                   </button>
-                ) : (
-                  <p className="live-unavailable">
-                    Live video needs an avatar server.
-                  </p>
-                )}
+                ) : null}
                 {live.error && (
                   <p className="live-error" role="status">
                     {live.error}
@@ -991,53 +1111,53 @@ export function App() {
               <div className="prototype-note">
                 <FlaskConical size={15} />
                 <div className="prototype-note-copy">
-                <p>
-                  Local lesson engine ·{" "}
-                  {live.status === "connected"
-                    ? "live avatar video"
-                    : samplePlaying
-                      ? "fixed audio video sample"
-                      : modelStatus === "loading"
-                        ? "Loading local tutor model"
-                        : aiGenerating
-                          ? "On-device AI thinking"
-                          : modelStatus === "ready"
-                            ? "On-device AI ready"
-                            : "Local GPU AI"}
-                  <br />
-                  {live.status === "connected"
-                    ? "Live face stream enabled; local GPU handles tutor replies."
-                    : samplePlaying
-                      ? "This clip was rendered offline; it does not respond to the lesson."
-                    : modelStatus === "loading"
-                      ? modelProgress
-                      : modelStatus === "error"
-                        ? modelError
-                        : modelStatus === "ready"
-                          ? "Asha runs locally with WebGPU acceleration when available; prompts stay in this browser."
-                          : "Load the small on-device model once. Replies run locally with no AI server or API key."}
-                </p>
-                {modelStatus !== "ready" && (
-                  <button
-                    className="model-load-button"
-                    onClick={() => void prepareLocalAI()}
-                    disabled={modelStatus === "loading"}
-                  >
-                    {modelStatus === "loading"
-                      ? "Preparing local AI…"
-                      : modelStatus === "error"
-                        ? "Retry local model"
-                        : "Load local AI · about 500 MB"}
-                  </button>
-                )}
-                  </div>
+                  <p>
+                    Local lesson engine ·{" "}
+                    {live.status === "connected"
+                      ? "live avatar video"
+                      : samplePlaying
+                        ? "fixed audio video sample"
+                        : modelStatus === "loading"
+                          ? "Loading local tutor model"
+                          : aiGenerating
+                            ? "On-device AI thinking"
+                            : modelStatus === "ready"
+                              ? "On-device AI ready"
+                              : "Local GPU AI"}
+                    <br />
+                    {live.status === "connected"
+                      ? "Live face stream enabled; local GPU handles tutor replies."
+                      : samplePlaying
+                        ? "This clip was rendered offline; it does not respond to the lesson."
+                        : modelStatus === "loading"
+                          ? modelProgress
+                          : modelStatus === "error"
+                            ? modelError
+                            : modelStatus === "ready"
+                              ? "Asha runs locally with WebGPU acceleration when available; prompts stay in this browser."
+                              : "Load the small on-device model once. Replies run locally with no AI server or API key."}
+                  </p>
+                  {modelStatus !== "ready" && (
+                    <button
+                      className="model-load-button"
+                      onClick={() => void prepareLocalAI()}
+                      disabled={modelStatus === "loading"}
+                    >
+                      {modelStatus === "loading"
+                        ? "Preparing local AI…"
+                        : modelStatus === "error"
+                          ? "Retry local model"
+                          : "Load local AI · about 500 MB"}
+                    </button>
+                  )}
+                </div>
               </div>
             </aside>
           </div>
           <section className="composer-panel" aria-label="Talk to your tutor">
             <div className="composer-heading">
               <span>
-                <MessageSquare size={16} /> Think out loud. I’m here to help.
+                <Mic size={16} /> LIVE VOICE SESSION
               </span>
               <button
                 onClick={() => setTranscript(!transcript)}
@@ -1056,6 +1176,40 @@ export function App() {
                 ))}
               </div>
             )}
+            <div className={`voice-session ${voice.listening ? "is-live" : ""}`}>
+              <div className="voice-session-copy">
+                <strong>
+                  {voice.starting
+                    ? "Getting your microphone ready…"
+                    : tutorSpeaking
+                      ? "Asha is speaking"
+                      : aiGenerating
+                        ? "Asha is thinking"
+                        : voice.listening
+                          ? "I’m listening. You can jump in anytime."
+                          : "Talk naturally with Asha"}
+                </strong>
+                <span>
+                  {voice.listening
+                    ? voice.heard || "Your microphone stays on while Asha replies."
+                    : "Live conversation · interrupt Asha whenever you like"}
+                </span>
+              </div>
+              <button
+                type="button"
+                className={`voice-session-button ${voice.listening ? "active" : ""}`}
+                onClick={mic}
+                disabled={lesson.ended}
+                aria-pressed={voice.listening}
+              >
+                {voice.listening ? <MicOff size={18} /> : <Mic size={18} />}
+                {voice.starting
+                  ? "Cancel setup"
+                  : voice.listening
+                    ? "End live talk"
+                    : "Start live talk"}
+              </button>
+            </div>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1065,21 +1219,6 @@ export function App() {
                 }
               }}
             >
-              <button
-                type="button"
-                className={`mic-button ${voice.listening ? "listening" : ""}`}
-                aria-label={
-                  voice.listening
-                    ? "Stop listening"
-                    : live.status === "connected"
-                      ? "Start live talk"
-                      : "Use microphone"
-                }
-                onClick={mic}
-                disabled={lesson.ended || aiGenerating || tutorSpeaking || modelStatus !== "ready"}
-              >
-                {voice.listening ? <MicOff size={20} /> : <Mic size={20} />}
-              </button>
               <input
                 aria-label="Message your tutor"
                 placeholder={
@@ -1104,34 +1243,41 @@ export function App() {
               </button>
             </form>
             <div className="composer-footer">
-              <span>Voice is optional. Your pace is what matters.</span>
+              <span>Or send a typed message</span>
               <div>
                 {(tutorSpeaking || aiGenerating) && (
                   <button
                     onClick={() => {
-                      stopOutput();
-                      voice.resumeConversation();
+                      stopOutput(true);
                     }}
                   >
                     <Square size={12} /> Stop response
                   </button>
                 )}
                 <button
-                  onClick={() => {
-                    if (voice.enabled) void live.stop();
-                    voice.toggle();
-                  }}
-                  aria-pressed={voice.enabled}
+                  type="button"
+                  onClick={mic}
+                  disabled={lesson.ended || voice.starting}
+                  aria-pressed={voice.listening}
                 >
-                  {voice.enabled ? (
-                    <Volume2 size={14} />
-                  ) : (
-                    <VolumeX size={14} />
-                  )}{" "}
-                  {voice.enabled ? "Voice on" : "Enable voice"}
+                  {voice.listening ? <MicOff size={14} /> : <Mic size={14} />}{" "}
+                  {voice.starting
+                    ? "Starting microphone…"
+                    : voice.listening
+                      ? "Stop voice chat"
+                      : "Start voice chat"}
                 </button>
               </div>
             </div>
+            {voice.listening && (
+              <p className="voice-notice">
+                {voice.heard ? (
+                  <>You said “{voice.heard}”</>
+                ) : (
+                  "Microphone on · waiting for speech"
+                )}
+              </p>
+            )}
             {voice.notice && (
               <p className="voice-notice" role="status">
                 {voice.notice}
@@ -1171,6 +1317,7 @@ export function App() {
                   setAvatarOn(e.target.checked);
                   if (!e.target.checked) {
                     setSamplePlaying(false);
+                    voice.stopSpeech();
                     voice.stopListening();
                     void live.disconnect();
                   }
@@ -1190,9 +1337,8 @@ export function App() {
             </label>
             <p>
               The lesson engine checks answers locally. Open-ended replies run
-              in this browser on your GPU. Browser speech recognition may send
-              audio to its speech provider; no raw audio or conversation text
-              is sent to a separate tutor AI server.
+              in this browser. Microphone speech recognition runs on this
+              device.
             </p>
             <button
               className="secondary-button"
@@ -1217,12 +1363,13 @@ export function App() {
             <Mic size={28} />
             <h2 id="mic-title">Talk it through.</h2>
             <p>
-              Your browser may send microphone audio to its speech-recognition
-              provider. The transcript is processed by the on-device tutor
-              model on your GPU. This app does not record or store microphone
-              audio. You can always type instead. Each turn pauses
-              listening while Asha replies, then starts again. You can stop at
-              any time.
+              Asha downloads a speech recognition model and runs it on this
+              device. You can say an answer or ask for a hint as soon as the
+              microphone is listening. Microphone audio is not sent to a
+              speech-recognition service or stored. The mic stays live while
+              Asha talks; start speaking and she will stop to listen. Headphones
+              reduce speaker echo. You can always type or stop the mic at any
+              time.
             </p>
             <div className="modal-actions">
               <button

@@ -1,70 +1,81 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
-export type TutorMood = "ready" | "speaking" | "listening" | "thinking" | "encouraging";
-export type MouthCue = "rest" | "open" | "wide" | "round" | "closed";
+export type TutorMood =
+  "ready" | "speaking" | "listening" | "thinking" | "encouraging";
 
-/** Lightweight upper-body avatar presentation for CPU-only playback. */
 export function Avatar({
   mood,
+  videoRef,
   reduced,
 }: {
   mood: TutorMood;
   reduced: boolean;
+  videoRef: RefObject<HTMLVideoElement | null>;
 }) {
-  const [failed, setFailed] = useState(false);
-  const [gesture, setGesture] = useState<"rest" | "open">("rest");
-
+  const [playing, setPlaying] = useState(false);
+  const [hasFrame, setHasFrame] = useState(false);
+  const [settling, setSettling] = useState(false);
+  const portrait = mood === "encouraging" ? "encouraging" : "listening";
   useEffect(() => {
-    if (mood !== "speaking" || reduced) {
-      setGesture("rest");
-      return;
-    }
-    // Hold each pose long enough to read as a conversational gesture.
-    let open = false;
-    const interval = window.setInterval(() => {
-      open = !open;
-      setGesture(open ? "open" : "rest");
-    }, 1650);
-    return () => window.clearInterval(interval);
-  }, [mood, reduced]);
-
-  const pose = mood === "encouraging" ? "point" : gesture;
-
+    if (!playing || mood === "speaking") return;
+    setSettling(true);
+    const timeout = window.setTimeout(
+      () => {
+        videoRef.current?.pause();
+        videoRef.current?.removeAttribute("src");
+        videoRef.current?.load();
+        setHasFrame(false);
+        setSettling(false);
+      },
+      reduced ? 0 : 1100,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [mood, playing, reduced, videoRef]);
   return (
     <div
-      className={`avatar-canvas portrait-avatar upper-body-avatar mood-${mood}${reduced ? " reduced" : ""}`}
+      className="avatar-canvas portrait-avatar"
       role="img"
       aria-label={`Asha, your tutor, ${mood}`}
     >
-      {failed ? (
-        <div className="avatar-fallback" aria-hidden="true">
-          ◡
-        </div>
-      ) : (
-        <>
-          {(["rest", "open", "point"] as const).map((poseName) => (
-            <img
-              key={poseName}
-              className={`portrait-avatar-base upper-body-base pose-${poseName}${pose === poseName ? " active" : ""}`}
-              src={`/asha/full-body-${poseName}.png`}
-              alt=""
-              aria-hidden="true"
-              onError={() => setFailed(true)}
-            />
-          ))}
-          <span className="avatar-state-indicator" aria-hidden="true">
-            {mood === "listening"
-              ? "LISTENING"
-              : mood === "speaking"
-                ? "SPEAKING"
-                : mood === "thinking"
-                  ? "THINKING"
-                : mood === "encouraging"
-                  ? "NICE WORK"
-                  : "READY"}
-          </span>
-        </>
+      <img
+        className={`tutor-face portrait-base${hasFrame ? " portrait-fading" : ""}`}
+        src={`/asha/${portrait}.webp`}
+        alt=""
+      />
+      {mood === "listening" && !reduced && (
+        <video
+          className="tutor-face"
+          src="/asha/attentive.mp4"
+          poster="/asha/listening.webp"
+          autoPlay
+          muted
+          playsInline
+        />
       )}
+      <video
+        className={`tutor-face reply-face${playing || settling ? " reply-visible" : ""}`}
+        ref={videoRef}
+        playsInline
+        onPlaying={() => {
+          setPlaying(true);
+          setHasFrame(true);
+        }}
+        onEnded={() => {
+          setPlaying(false);
+          setSettling(true);
+        }}
+        onEmptied={() => {
+          setPlaying(false);
+          setHasFrame(false);
+        }}
+        onPause={() => {
+          setPlaying(false);
+          setSettling(true);
+        }}
+      />
+      <span className="avatar-state-indicator" aria-hidden="true">
+        {mood === "encouraging" ? "NICE WORK" : mood.toUpperCase()}
+      </span>
     </div>
   );
 }
